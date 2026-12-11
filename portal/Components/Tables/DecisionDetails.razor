@@ -2,6 +2,11 @@
 
 @if (Record is not null)
 {
+    <div class="verdict @Verdict(Record["result"]?.ToString()).Css" role="status">
+        <span class="verdict-mark" aria-hidden="true">@Verdict(Record["result"]?.ToString()).Mark</span>
+        <span><strong>@Verdict(Record["result"]?.ToString()).Label</strong><small>@Verdict(Record["result"]?.ToString()).Explanation</small></span>
+        <span class="verdict-raw">System result: @Record["result"]</span>
+    </div>
     <div class="panel table-wrap"><h2>Decision details</h2><table class="detail-table"><tbody>
         @foreach (var field in Fields) { <tr><th scope="row">@field.Label</th><td>@(Record[field.Key]?.ToString() ?? "—")</td></tr> }
     </tbody></table></div>
@@ -24,4 +29,14 @@
     string Percent(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? number.ToString("P1") : "—";
     string StatusClass(JsonNode? node) => "st-" + (node?.ToString()?.ToLowerInvariant() ?? "unknown");
     string Meter(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? $"{Math.Clamp(number, 0, 1) * 100:0}%" : "0%";
+    (string Css, string Mark, string Label, string Explanation) Verdict(string? result) => result switch
+    {
+        "PASS" => ("verdict-pass", "✓", "VALID", "All mandatory security evidence passed. Follow bank-approved operating policy."),
+        "SUSPECT" => ("verdict-fail", "✗", "INVALID — SUSPECT", "Mandatory evidence failed verification. Retain the note and escalate per suspect-note procedure; this is not a legal determination."),
+        "REVIEW" => ("verdict-review", "!", "NEEDS REVIEW", "Automated screening could not complete a determination. A supervisor must examine the note and evidence."),
+        "RESCAN" => ("verdict-rescan", "↺", "RETAKE IMAGE", "Capture quality or completeness was insufficient to verify. Acquire a flat, well-lit, full-note image and analyze again."),
+        "UNSUPPORTED" => ("verdict-unsupported", "?", "UNSUPPORTED DESIGN", "This currency design is not in the approved registry. Use manual inspection or an approved alternative process."),
+        "DEVICE_ERROR" => ("verdict-error", "⚠", "DEVICE ERROR", "The capture device reported a problem. Resolve device availability/calibration before screening."),
+        _ => ("verdict-unknown", "?", "UNKNOWN RESULT", "No verdict mapping is available for this result code.")
+    };
 }

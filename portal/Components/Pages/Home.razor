@@ -26,8 +26,8 @@ else
     <div class="toolbar"><span>@Api.Role · @Api.Username</span><button @onclick="Refresh" disabled="@busy">@(busy ? "Loading…" : "Refresh")</button></div>
     @if (tab == "Overview")
     {
-        <div class="panel table-wrap"><h2>Decision activity · last 24 hours</h2><table><thead><tr><th scope="col">Outcome</th><th scope="col">Decisions</th></tr></thead><tbody>@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
-        { <tr><td><span class="badge">@result</span></td><td>@(data?["counts"]?[result]?.ToString() ?? "0")</td></tr> }</tbody></table></div>
+        <div class="panel table-wrap"><h2>Decision activity · last 24 hours</h2><table><thead><tr><th scope="col">Verdict</th><th scope="col">Decisions</th></tr></thead><tbody>@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
+        { <tr><td><span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result)</span></td><td>@(data?["counts"]?[result]?.ToString() ?? "0")</td></tr> }</tbody></table></div>
         <div class="panel"><h2>Keep the evidence complete.</h2><p>A decision depends on the configured mandatory features and capture channels. Missing evidence requires review or another capture.</p><p>Pending synchronization: <b>@(data?["pending_sync"]?.ToString() ?? "—")</b></p></div>
     }
     else if (tab == "Analyze")
@@ -56,15 +56,25 @@ else
         @if (sessionAnalyses.Any())
         {
             <div class="panel table-wrap"><h2>This session</h2><table><thead><tr><th scope="col">Result</th><th scope="col">Profile</th><th scope="col">Score</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>
-            @foreach (var row in sessionAnalyses) { <tr><td><span class="badge @BadgeClass(row["result"])">@row["result"]</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td><button class="quiet" @onclick="() => { analysis = row; analysisReplay = null; }">View</button></td></tr> }
+            @foreach (var row in sessionAnalyses) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td><button class="quiet" @onclick="() => { analysis = row; analysisReplay = null; }">View</button></td></tr> }
             </tbody></table></div>
         }
     }
     else if (tab == "Decisions")
     {
-        <div class="panel table-wrap"><table><thead><tr><th>Decision</th><th>Profile</th><th>Result</th><th>Created</th><th>Review</th></tr></thead><tbody>
-        @foreach (var row in Rows) { <tr><td><button class="quiet" @onclick="() => Inspect(row)">@Short(row["id"])</button></td><td>@row["profile_key"]</td><td><span class="badge">@row["result"]</span></td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
-        </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded yet.</p> }</div>
+        <div class="panel"><div class="filter-row"><div><label for="decision-filter">Filter by verdict</label>
+        <select id="decision-filter" @bind="decisionFilter" @bind:after="Refresh">
+            <option value="">All verdicts</option>
+            <option value="PASS">Valid (PASS)</option>
+            <option value="SUSPECT">Invalid · Suspect (SUSPECT)</option>
+            <option value="REVIEW">Needs review (REVIEW)</option>
+            <option value="RESCAN">Retake image (RESCAN)</option>
+            <option value="UNSUPPORTED">Unsupported (UNSUPPORTED)</option>
+            <option value="DEVICE_ERROR">Device error (DEVICE_ERROR)</option>
+        </select></div><p class="hint">Raw system codes are shown in each verdict's tooltip and details view.</p></div></div>
+        <div class="panel table-wrap"><table><thead><tr><th>Decision</th><th>Profile</th><th>Verdict</th><th>Score</th><th>Created</th><th>Review</th></tr></thead><tbody>
+        @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><button class="quiet" @onclick="() => Inspect(row)">@Short(row["id"])</button></td><td>@row["profile_key"]</td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
+        </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded for this verdict yet.</p> }</div>
         @if (selected is not null)
         {
             <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" />
@@ -110,6 +120,7 @@ else
 @code {
     string tab = "Overview", username = "", password = "", profile = "", comment = "", approvalComment = "", outcome = "ESCALATED_TO_BRANCH";
     string? error;
+    string decisionFilter = "";
     bool busy;
     JsonNode? data, analysis, selected, replay, analysisReplay;
     IBrowserFile? file;
@@ -142,8 +153,10 @@ else
             var list = await Api.Get("api/v1/registry/profiles");
             profileSummaries = list.AsArray().OfType<JsonNode>().ToList();
             profiles = profileSummaries.Select(p => p["key"]!.ToString()).ToList(); profile = profiles.FirstOrDefault() ?? "";
+        } else if (tab == "Decisions") {
+            data = await Api.Get("api/v1/decisions/" + (decisionFilter.Length == 0 ? "" : $"?result={Uri.EscapeDataString(decisionFilter)}"));
         } else data = await Api.Get(tab switch {
-            "Overview" => "api/v1/decisions/dashboard", "Decisions" => "api/v1/decisions/", "Approvals" => "api/v1/approvals/",
+            "Overview" => "api/v1/decisions/dashboard", "Approvals" => "api/v1/approvals/",
             "Profiles" => "api/v1/registry/profiles", "Devices" => "api/v1/devices/", "Models" => "api/v1/models/", _ => "api/v1/audit/" });
     }
     async Task ChooseFile(InputFileChangeEventArgs e)
@@ -174,18 +187,28 @@ else
     string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.0} MB" : $"{bytes / 1024.0:0} KB";
     JsonNode? SelectedProfile() => profileSummaries.FirstOrDefault(p => p["key"]?.ToString() == profile);
     string BadgeClass(JsonNode? value) => "st-" + (value?.ToString()?.ToLowerInvariant() ?? "unknown");
+    string VerdictLabel(string? result) => result switch
+    {
+        "PASS" => "VALID",
+        "SUSPECT" => "INVALID · SUSPECT",
+        "REVIEW" => "NEEDS REVIEW",
+        "RESCAN" => "RETAKE IMAGE",
+        "UNSUPPORTED" => "UNSUPPORTED",
+        "DEVICE_ERROR" => "DEVICE ERROR",
+        _ => result ?? "—"
+    };
     string Percent(JsonNode? value) => value is JsonValue v && v.TryGetValue<double>(out var number) ? number.ToString("P0") : "—";
     (string Css, string Title, string Text) NextAction(JsonNode record)
     {
         var reasons = record["quality"]?["reasons"]?.AsArray().Select(r => r?.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray() ?? [];
         return record["result"]?.ToString() switch
         {
-            "PASS" => ("banner-success", "Recorded as PASS.", "All mandatory evidence passed; the decision and its audit trail are stored."),
-            "REVIEW" => ("banner-info", "Supervisor review required.", "This screening result needs a qualified reviewer. Open the Decisions tab to disposition it — the original machine result stays unchanged."),
-            "SUSPECT" => ("banner-danger", "Retain the note and escalate.", "Mandatory evidence failed. Keep the note secure and hand it to a supervisor following branch procedure; do not return it to circulation."),
-            "RESCAN" => ("banner-warning", "Capture again with a better image.", reasons.Length > 0 ? $"{string.Join(" ", reasons.Take(2))} Use a flat, well-lit capture of the full note at higher resolution." : "Image quality was insufficient for verification. Use a flat, well-lit capture of the full note at higher resolution."),
-            "UNSUPPORTED" => ("banner-warning", "Design not supported.", "This currency profile is not in the approved registry. Route the note for manual inspection instead of automated screening."),
-            "DEVICE_ERROR" => ("banner-danger", "Device error.", "The capture device reported a problem. Check the connection and calibration, then try again."),
+            "PASS" => ("banner-success", "VALID — recorded as PASS.", "All mandatory evidence passed; the decision and its audit trail are stored."),
+            "REVIEW" => ("banner-info", "NEEDS REVIEW.", "This screening result needs a qualified reviewer. Open the Decisions tab to disposition it — the original machine result stays unchanged."),
+            "SUSPECT" => ("banner-danger", "INVALID (SUSPECT) — retain the note and escalate.", "Mandatory evidence failed. Keep the note secure and hand it to a supervisor following branch procedure; do not return it to circulation."),
+            "RESCAN" => ("banner-warning", "RETAKE IMAGE — capture again with a better image.", reasons.Length > 0 ? $"{string.Join(" ", reasons.Take(2))} Use a flat, well-lit capture of the full note at higher resolution." : "Image quality was insufficient for verification. Use a flat, well-lit capture of the full note at higher resolution."),
+            "UNSUPPORTED" => ("banner-warning", "UNSUPPORTED DESIGN.", "This currency profile is not in the approved registry. Route the note for manual inspection instead of automated screening."),
+            "DEVICE_ERROR" => ("banner-danger", "DEVICE ERROR.", "The capture device reported a problem. Check the connection and calibration, then try again."),
             _ => ("banner-info", "Result recorded.", "See the evidence breakdown below.")
         };
     }

@@ -11,3 +11,6 @@
 .banner-info{background:#eef3fb;border-color:#c3d4ee;color:#24457a}
 .banner-warning{background:#fdf6e3;border-color:#ead9a8;color:#7a5b00}
 .banner-danger{background:#fff0ed;border-color:#e4b7ad;color:#953d2d}
+.row-selected{background:#eef5ea}
+.filter-row{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+.filter-row select{max-width:300px}
