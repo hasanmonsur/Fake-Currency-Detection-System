@@ -197,6 +197,20 @@ class AuthenticationService:
         image = _decode_image(image_bytes)
         profile = self.profiles.get(profile_key)
         stored = self.evidence_store.put(image_bytes, content_type=content_type)
+        with self.uow_factory() as uow:
+            if uow.evidence_objects.by_sha(stored.sha256) is None:
+                from ..infrastructure.db.models import EvidenceObject
+
+                uow.evidence_objects.add(
+                    EvidenceObject(
+                        sha256=stored.sha256,
+                        storage_key=stored.storage_key,
+                        content_type=stored.content_type,
+                        size_bytes=stored.size_bytes,
+                        encrypted=stored.encrypted,
+                    )
+                )
+            uow.commit()
         quality: dict[str, Any] = {}
         evidence: list[Evidence] = []
         if profile is not None:
@@ -496,6 +510,27 @@ class AuthenticationService:
             uow.commit()
         return result
 
+    def get_decision_image(self, decision_id: str, actor: Any) -> tuple[bytes, str]:
+        """Return the retained note image for a decision (ownership-checked)."""
+        record = self.get_decision(decision_id, actor)
+        if not record.image_sha256:
+            raise PolicyViolation("decision has no retained image")
+        with self.uow_factory() as uow:
+            evidence_object = uow.evidence_objects.by_sha(record.image_sha256)
+            if evidence_object is not None:
+                data = self.evidence_store.get(
+                    evidence_object.storage_key, expected_sha256=evidence_object.sha256
+                )
+                return data, evidence_object.content_type
+        # Legacy decisions (pre evidence-object registration on the upload
+        # path): the store is content-addressed, so the key derives from the digest.
+        derived_key = f"{record.image_sha256[:2]}/{record.image_sha256}.bin"
+        try:
+            data = self.evidence_store.get(derived_key, expected_sha256=record.image_sha256)
+        except (FileNotFoundError, OSError) as exc:
+            raise PolicyViolation("decision image evidence is missing") from exc
+        return data, _sniff_content_type(data)
+
     def list_decisions(
         self,
         actor: Any,
@@ -602,6 +637,18 @@ class ReviewService:
             )
             uow.commit()
             return record
+
+
+def _sniff_content_type(data: bytes) -> str:
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:4] in (b"II*\x00", b"MM\x00*"):
+        return "image/tiff"
+    return "application/octet-stream"
 
 
 def _decode_image(data: bytes) -> np.ndarray:

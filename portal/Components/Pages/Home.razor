@@ -82,7 +82,7 @@ else
         @if (analysis is not null)
         {
             <div class="banner @NextAction(analysis).Css" role="status"><strong>@NextAction(analysis).Title</strong>@NextAction(analysis).Text</div>
-            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="analysis" Lang="@lang" />
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="analysis" Lang="@lang" ImageUrl="@decisionImageUrl" />
             <div class="panel"><h2>@L("Verify this result")</h2><p>Recompute this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
             <button disabled="@busy" @onclick="ReplayAnalysis">@L("Replay decision")</button>
             @if (analysisReplay is not null) { <p class="hint">Stored: @analysisReplay["stored_result"] · Replayed: @(analysisReplay["replayed_result"]?.ToString() ?? "—") · Matches: @(analysisReplay["matches"]?.ToString() ?? "—") — @analysisReplay["detail"]</p> }</div>
@@ -176,11 +176,11 @@ else
         @foreach (var result in new[] { "PASS", "SUSPECT", "REVIEW", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
         { <span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result): @CountVerdict(result)</span> }</p></div>
         <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Verdict")</th><th>@L("Profile")</th><th>@L("Score")</th><th>@L("Created")</th></tr></thead><tbody>
-        @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><button class="quiet" @onclick="() => Inspect(row)">@Short(row["id"])</button></td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
+        @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">View</button></td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No automatic analyses for this device yet. Drop note images into the watch folder or wait for the next scan.</p> }</div>
         @if (selected is not null)
         {
-            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" />
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" ImageUrl="@decisionImageUrl" />
             <div class="panel"><h2>@L("Decision replay")</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
             <button disabled="@busy" @onclick="Replay">@L("Replay decision")</button>
             @if (replay is not null) { <p class="hint">Stored: @replay["stored_result"] · Replayed: @(replay["replayed_result"]?.ToString() ?? "—") · Matches: @(replay["matches"]?.ToString() ?? "—") — @replay["detail"]</p> }</div>
@@ -205,11 +205,11 @@ else
         @if (Api.Can("decision:read:all")) { <div><label>@L("Export")</label><br /><button disabled="@busy" @onclick="ExportDecisions">@L("Download CSV")</button></div> }
         <p class="hint">Raw system codes are shown in each verdict's tooltip and details view.</p></div></div>
         <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Profile")</th><th>@L("Verdict")</th><th>@L("Score")</th><th>@L("Created")</th><th>@L("Review")</th></tr></thead><tbody>
-        @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><button class="quiet" @onclick="() => Inspect(row)">@Short(row["id"])</button></td><td>@row["profile_key"]</td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
+        @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">View</button></td><td>@row["profile_key"]</td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded for this verdict yet.</p> }</div>
         @if (selected is not null)
         {
-            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" />
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" ImageUrl="@decisionImageUrl" />
             <div class="panel"><h2>@L("Decision replay")</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
             <button disabled="@busy" @onclick="Replay">@L("Replay decision")</button>
             @if (replay is not null) { <table class="detail-table"><tbody>
@@ -543,6 +543,7 @@ else
     string auditAction = "";
     bool busy;
     JsonNode? data, analysis, selected, replay, analysisReplay, auditVerify, selectedProfileDetail;
+    string? decisionImageUrl;
     IBrowserFile? file;
     string? fileError, previewUrl;
     IBrowserFile? learnFile;
@@ -608,10 +609,10 @@ else
     string[] Outcomes = ["CONFIRMED_GENUINE", "CONFIRMED_COUNTERFEIT", "ESCALATED_TO_BRANCH", "RETURNED_FOR_RESCAN"];
     IEnumerable<JsonNode> Rows => ((data is JsonArray a ? a : data?["items"] as JsonArray) ?? []).OfType<JsonNode>();
     string Short(JsonNode? value) => value?.ToString() is string s ? s[..Math.Min(10, s.Length)] : "—";
-    async Task Run(Func<Task> action) { busy = true; error = null; notice = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
+    async Task Run(Func<Task> action) { busy = true; error = null; notice = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = analysisReplay = null; decisionImageUrl = null; sessionAnalyses.Clear(); ClearFile(); error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
     async Task SignIn() => await Run(async () => { await Api.Login(username, password); password = ""; tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
     async Task TestingSignedIn() => await Run(async () => { tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
-    async Task SignOut() => await Run(async () => { StopAutoRefresh(); await StopCamera(); await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); });
+    async Task SignOut() => await Run(async () => { StopAutoRefresh(); await StopCamera(); await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; decisionImageUrl = null; sessionAnalyses.Clear(); ClearFile(); });
     async Task Switch(string value) { if (value != "Auto Analysis") StopAutoRefresh(); await StopCamera(); tab = value; selected = replay = null; await Refresh(); }
     async Task Refresh() => await Run(Load);
     async Task Load() {
@@ -959,13 +960,27 @@ else
         }
         analysis = result;
         analysisReplay = null;
+        await LoadDecisionImage(analysis);
         sessionAnalyses.Insert(0, analysis);
         while (sessionAnalyses.Count > 10) sessionAnalyses.RemoveAt(sessionAnalyses.Count - 1);
     });
     async Task ReplayAnalysis() => await Run(async () => { if (analysis is null) return; analysisReplay = await Api.Get($"api/v1/decisions/{analysis["id"]}/replay"); });
-    void Inspect(JsonNode row) { selected = row; replay = null; }
+    async Task LoadDecisionImage(JsonNode? record)
+    {
+        decisionImageUrl = null;
+        var id = Text(record?["id"]);
+        if (id.Length == 0) return;
+        try
+        {
+            var bytes = await Api.GetBytes($"api/v1/decisions/{id}/image");
+            var contentType = bytes.Length >= 4 && bytes[0] == 0x89 && bytes[1] == 0x50 ? "image/png" : "image/jpeg";
+            decisionImageUrl = $"data:{contentType};base64,{Convert.ToBase64String(bytes)}";
+        }
+        catch { decisionImageUrl = null; }
+    }
+    async Task Inspect(JsonNode row) { selected = row; replay = null; await LoadDecisionImage(row); }
     async Task Replay() => await Run(async () => { if (selected is null) return; replay = await Api.Get($"api/v1/decisions/{selected["id"]}/replay"); });
-    async Task Review() => await Run(async () => { if (selected is null) return; selected = await Api.Post($"api/v1/decisions/{selected["id"]}/review", new { outcome, comment }); notice = "Review recorded alongside the original machine result."; await Load(); });
+    async Task Review() => await Run(async () => { if (selected is null) return; selected = await Api.Post($"api/v1/decisions/{selected["id"]}/review", new { outcome, comment }); await LoadDecisionImage(selected); notice = "Review recorded alongside the original machine result."; await Load(); });
     async Task Decide(JsonNode row, bool approve) => await Run(async () => { await Api.Post($"api/v1/approvals/{row["id"]}/decide", new { approve, comment = approvalComment }); notice = approve ? "Change approved and applied." : "Change rejected."; approvalComment = ""; await Load(); });
     IEnumerable<JsonNode> FilteredApprovals() => Rows.Where(r => approvalFilter.Length == 0 || r["status"]?.ToString() == approvalFilter);
     IEnumerable<JsonNode> FilteredModels() => Rows.Where(r => modelFilter.Length == 0 || r["kind"]?.ToString() == modelFilter);

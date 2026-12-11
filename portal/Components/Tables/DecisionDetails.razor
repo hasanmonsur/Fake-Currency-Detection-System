@@ -5,6 +5,7 @@
 @if (Record is not null)
 {
     <div class="details-actions"><button class="quiet" @onclick="Print">@Lb("Print report")</button></div>
+    @if (!string.IsNullOrEmpty(ImageUrl)) { <img class="decision-image" src="@ImageUrl" alt="Analyzed banknote" /> }
     <div class="verdict @Verdict(Record["result"]?.ToString()).Css" role="status">
         <span class="verdict-mark" aria-hidden="true">@Verdict(Record["result"]?.ToString()).Mark</span>
         <span><strong>@Verdict(Record["result"]?.ToString()).Label</strong><small>@Verdict(Record["result"]?.ToString()).Explanation</small></span>
@@ -27,6 +28,7 @@
 @code {
     [Parameter] public JsonNode? Record { get; set; }
     [Parameter] public string Lang { get; set; } = "en";
+    [Parameter] public string? ImageUrl { get; set; }
     string Lb(string key) => Lang == "bn" && Bn.TryGetValue(key, out var value) ? value : key;
     static readonly Dictionary<string, string> Bn = new()
     {

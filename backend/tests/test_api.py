@@ -269,3 +269,20 @@ def test_decisions_csv_export_is_audited(client):
     assert len(filtered.text.strip().splitlines()) == 1  # header only
 
     assert client.get("/api/v1/audit/verify").json()["ok"] is True
+
+
+def test_decision_image_endpoint_serves_retained_note(client):
+    bootstrap(client)
+    client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+    created = client.post(
+        "/api/v1/decisions/analyze?profile_key=UNKNOWN",
+        files={"file": ("note.png", _solid_png(), "image/png")},
+    )
+    assert created.status_code == 201, created.text
+    decision_id = created.json()["id"]
+
+    image = client.get(f"/api/v1/decisions/{decision_id}/image")
+    assert image.status_code == 200, image.text
+    assert image.headers["content-type"] == "image/png"
+    assert image.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert client.get("/api/v1/decisions/does-not-exist/image").status_code == 404

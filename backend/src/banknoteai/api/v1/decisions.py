@@ -193,6 +193,21 @@ def replay_decision(
     return DecisionReplayResponse(**result)
 
 
+@router.get("/{decision_id}/image", summary="Read the retained note image for a decision")
+def decision_image(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:read"))],
+    decision_id: str,
+):
+    from fastapi import Response
+
+    try:
+        data, content_type = auth.get_decision_image(decision_id, actor)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(content=data, media_type=content_type)
+
+
 @router.post(
     "/{decision_id}/review",
     response_model=DecisionResponse,

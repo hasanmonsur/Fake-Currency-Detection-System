@@ -36,3 +36,4 @@
 .st-unknown{background:#eceff1;color:#546e7a}
 .thumb{width:64px;height:auto;border-radius:6px;border:1px solid #dce4db;display:block}
 .details-actions{text-align:right;margin-bottom:8px}
+.decision-image{display:block;max-width:100%;max-height:300px;border-radius:10px;border:1px solid #dce4db;margin:0 auto 16px}
