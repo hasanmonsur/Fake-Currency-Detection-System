@@ -31,4 +31,8 @@
 .st-superseded,.st-rolled_back,.st-offline{background:#eceff1;color:#546e7a}
 .st-suspended{background:#fdf0d5;color:#8a5a00}
 .st-degraded{background:#fdf0d5;color:#8a5a00}
+.st-genuine{background:#dcefe0;color:#1e6b34}
+.st-counterfeit{background:#fbe3dd;color:#9c3324}
+.st-unknown{background:#eceff1;color:#546e7a}
+.thumb{width:64px;height:auto;border-radius:6px;border:1px solid #dce4db;display:block}
 .details-actions{text-align:right;margin-bottom:8px}

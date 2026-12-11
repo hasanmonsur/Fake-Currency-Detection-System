@@ -94,6 +94,55 @@ else
             </tbody></table></div>
         }
     }
+    else if (tab == "Learn")
+    {
+        <div class="panel"><h2>@L("Teach the model")</h2><p>Scan or upload a note, read its text with OCR, then teach the system the correct label. Saved samples export into a training dataset — a human always decides the label; OCR only suggests.</p>
+        <label for="learn-profile">@L("Currency profile")</label><select id="learn-profile" @bind="teachProfile">@foreach (var p in profiles) { <option value="@p">@p</option> }</select>
+        <label for="learn-capture">@L("Note image")</label>
+        <div class="dropzone"><InputFile id="learn-capture" OnChange="ChooseLearnFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
+        <p>Drag &amp; drop a scanned note here, or click to browse.</p></div>
+        <p><button disabled="@busy" @onclick="LoadLearnSample">@L("Load sample taka image")</button>
+        <button class="primary" disabled="@(busy || (learnBytes is null && learnFile is null))" @onclick="ReadLearnOcr">@L("Read text (OCR)")</button></p>
+        @if (learnPreviewUrl is not null) { <img class="preview-img" src="@learnPreviewUrl" alt="Note to teach" /> }
+        @if (ocrResult is not null)
+        {
+            <h3>@L("OCR text") (@ocrResult["engine"])</h3>
+            <pre class="ocr-text">@ocrResult["text"]</pre>
+            @if (ocrResult["serial_candidates"] is JsonArray candidates && candidates.Count > 0)
+            {
+                <p class="hint">@L("Serial candidates — click to use:")</p>
+                <p>@foreach (var cand in candidates) { <button class="quiet mono" @onclick="() => SetSerial(cand)">@cand</button> }</p>
+            }
+            <div class="table-wrap"><table><thead><tr><th scope="col">@L("Line")</th><th scope="col">@L("Confidence")</th></tr></thead><tbody>
+            @foreach (var line in ocrResult["lines"]?.AsArray().OfType<JsonNode>() ?? []) { <tr><td>@line["text"]</td><td>@Percent(line["confidence"])</td></tr> }
+            </tbody></table>@if (ocrResult["lines"]?.AsArray().Count == 0) { <p class="empty">No text detected. Try a sharper, well-lit scan.</p> }</div>
+        }
+        </div>
+        <div class="panel"><h2>@L("Label this sample")</h2>
+        <label for="learn-authenticity">@L("Authenticity (your judgement)")</label>
+        <select id="learn-authenticity" @bind="teachAuthenticity"><option value="genuine">@L("Genuine")</option><option value="counterfeit">@L("Counterfeit")</option><option value="unknown">@L("Unknown")</option></select>
+        <label for="learn-side">@L("Side")</label><select id="learn-side" @bind="teachSide"><option value="front">@L("Front")</option><option value="back">@L("Back")</option></select>
+        <label for="learn-note-id">@L("Physical note ID (blank = new note)")</label><input id="learn-note-id" @bind="teachNoteId" @bind:event="oninput" placeholder="e.g. BD-100-0001" />
+        <label for="learn-serial">@L("Serial number")</label><input id="learn-serial" class="mono" @bind="teachSerial" @bind:event="oninput" />
+        <label for="learn-note">@L("Teacher note")</label><textarea id="learn-note" @bind="teachNote" @bind:event="oninput" placeholder="How was authenticity judged? (reference, device, expert)"></textarea>
+        <button class="primary" disabled="@(busy || (learnBytes is null && learnFile is null) || teachProfile.Length == 0)" @onclick="SaveLearnSample">@L("Save teaching sample →")</button></div>
+        <div class="panel"><h2>@L("Collected samples")</h2>
+        <div class="filter-row"><div><label>@L("Export")</label><br /><button disabled="@busy" @onclick="ExportLearnDataset">@L("Export training dataset")</button></div>
+        <p class="hint">@L("Exports the selected profile's samples with grouped splits + audit report.")</p></div>
+        @if (exportResult is not null)
+        {
+            <div class="success" role="status">@exportResult["samples"] @L("samples") → <span class="mono">@exportResult["manifest_path"]</span><br />Integrity: @(exportResult["audit"]?["integrity_ok"]) · Training-ready: @(exportResult["audit"]?["training_metadata_checks_passed"])</div>
+        }
+        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Image")</th><th scope="col">@L("Label")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Serial number")</th><th scope="col">@L("OCR text")</th><th scope="col">@L("Created")</th></tr></thead><tbody>
+        @foreach (var row in learningSamples)
+        {
+            <tr><td>@if (learnThumbs.TryGetValue(Text(row["id"]), out var thumb)) { <img class="thumb" src="@thumb" alt="Sample thumbnail" /> }</td>
+            <td><span class="badge @BadgeClass(row["authenticity"])" title="@row["authenticity"]">@AuthLabel(row["authenticity"]?.ToString())</span></td>
+            <td>@row["profile_key"]</td><td><span class="mono">@(row["serial"]?.ToString() ?? "—")</span></td>
+            <td>@(row["ocr_preview"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td></tr>
+        }
+        </tbody></table>@if (!learningSamples.Any()) { <p class="empty">No teaching samples collected yet. Save your first labelled scan above.</p> }</div></div>
+    }
     else if (tab == "Decisions")
     {
         <div class="panel"><div class="filter-row"><div><label for="decision-filter">@L("Filter by verdict")</label>
@@ -390,6 +439,30 @@ else
         ["Attempts"] = "প্রচেষ্টা",
         ["Last error"] = "সর্বশেষ ত্রুটি",
         ["Requeue"] = "আবার সারিতে দিন",
+        ["Learn"] = "শিখুন",
+        ["Teach the model"] = "মডেলকে শেখান",
+        ["Note image"] = "নোটের ছবি",
+        ["Read text (OCR)"] = "টেক্সট পড়ুন (OCR)",
+        ["OCR text"] = "OCR টেক্সট",
+        ["Serial candidates — click to use:"] = "সিরিয়াল প্রার্থী — ব্যবহার করতে ক্লিক করুন:",
+        ["Line"] = "লাইন",
+        ["Label this sample"] = "এই নমুনাটি লেবেল করুন",
+        ["Authenticity (your judgement)"] = "সত্যতা (আপনার বিচার)",
+        ["Genuine"] = "আসল",
+        ["Counterfeit"] = "নকল",
+        ["Unknown"] = "অজানা",
+        ["Side"] = "পাশ",
+        ["Front"] = "সামনে",
+        ["Back"] = "পেছনে",
+        ["Physical note ID (blank = new note)"] = "ভৌত নোট আইডি (খালি = নতুন নোট)",
+        ["Serial number"] = "সিরিয়াল নম্বর",
+        ["Teacher note"] = "শিক্ষকের নোট",
+        ["Save teaching sample →"] = "শিক্ষণ নমুনা সংরক্ষণ করুন →",
+        ["Collected samples"] = "সংগ্রহিত নমুনাসমূহ",
+        ["Export training dataset"] = "প্রশিক্ষণ ডেটাসেট এক্সপোর্ট করুন",
+        ["Exports the selected profile's samples with grouped splits + audit report."] = "নির্বাচিত প্রোফাইলের নমুনাসমূহ গ্রুপড স্প্লিট + অডিট রিপোর্টসহ এক্সপোর্ট করে।",
+        ["Label"] = "লেবেল",
+        ["samples"] = "টি নমুনা",
     };
     string L(string key) => lang == "bn" && Bn.TryGetValue(key, out var value) ? value : key;
     void ToggleLang() => lang = lang == "bn" ? "en" : "bn";
@@ -406,6 +479,13 @@ else
     JsonNode? data, analysis, selected, replay, analysisReplay, auditVerify, selectedProfileDetail;
     IBrowserFile? file;
     string? fileError, previewUrl;
+    IBrowserFile? learnFile;
+    byte[]? learnBytes;
+    string? learnPreviewUrl;
+    JsonNode? ocrResult, exportResult;
+    string teachProfile = "", teachAuthenticity = "unknown", teachSide = "front", teachNoteId = "", teachSerial = "", teachNote = "";
+    List<JsonNode> learningSamples = [];
+    Dictionary<string, string> learnThumbs = [];
     string profileJson = "";
     string? profileJsonError;
     string devName = "", devSerial = "", devModel = "generic", devLocation = "";
@@ -432,6 +512,7 @@ else
         new("OPERATIONS", [
             new("Overview", "dashboard:read", Svg("<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/>")),
             new("Analyze", "decision:create", Svg("<path d=\"M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16\"/>")),
+            new("Learn", "decision:create", Svg("<path d=\"M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z\"/><path d=\"M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z\"/>")),
             new("Decisions", "decision:read", Svg("<path d=\"M10 6h11M10 12h11M10 18h11\"/><path d=\"m3.5 6 1.2 1.2L7 4.9M3.5 12l1.2 1.2L7 10.9M3.5 18l1.2 1.2L7 16.9\"/>")),
         ]),
         new("GOVERNANCE", [
@@ -493,6 +574,14 @@ else
             var list = await Api.Get("api/v1/registry/profiles");
             profileSummaries = list.AsArray().OfType<JsonNode>().ToList();
             profiles = profileSummaries.Select(p => p["key"]!.ToString()).ToList(); profile = profiles.FirstOrDefault() ?? "";
+        } else if (tab == "Learn") {
+            try {
+                var summaries = await Api.Get("api/v1/registry/profiles");
+                profileSummaries = summaries.AsArray().OfType<JsonNode>().ToList();
+                profiles = profileSummaries.Select(p => p["key"]!.ToString()).ToList();
+                if (teachProfile.Length == 0) teachProfile = profiles.FirstOrDefault() ?? "";
+            } catch { }
+            await LoadLearnSamples();
         } else if (tab == "Decisions") {
             try {
                 var summaries = await Api.Get("api/v1/registry/profiles");
@@ -532,6 +621,98 @@ else
         var csv = await Api.GetText("api/v1/decisions/export.csv" + DecisionsQuery());
         await Js.InvokeVoidAsync("bankNoteFiles.downloadText", "decisions.csv", csv);
         notice = "Decision export downloaded (audited).";
+    });
+    void SetSerial(JsonNode? candidate) => teachSerial = candidate?.ToString() ?? "";
+    async Task LoadLearnSamples()
+    {
+        var list = await Api.Get("api/v1/learning/samples?limit=100");
+        learningSamples = list.AsArray().OfType<JsonNode>().ToList();
+        learnThumbs = [];
+        foreach (var sample in learningSamples.Take(20))
+        {
+            try
+            {
+                var bytes = await Api.GetBytes($"api/v1/learning/{Text(sample["id"])}/image");
+                learnThumbs[Text(sample["id"])] = $"data:{sample["content_type"]};base64,{Convert.ToBase64String(bytes)}";
+            }
+            catch { }
+        }
+    }
+    string AuthLabel(string? authenticity) => (authenticity, lang) switch
+    {
+        ("genuine", "bn") => "আসল",
+        ("counterfeit", "bn") => "নকল",
+        ("unknown", "bn") => "অজানা",
+        _ => authenticity?.ToUpperInvariant() ?? "—"
+    };
+    async Task ChooseLearnFile(InputFileChangeEventArgs e)
+    {
+        learnFile = null; learnBytes = null; learnPreviewUrl = null; ocrResult = null;
+        var selected = e.File;
+        string[] allowed = ["image/jpeg", "image/png", "image/webp", "image/tiff"];
+        if (!allowed.Contains((selected.ContentType ?? "").ToLowerInvariant()))
+        {
+            fileError = $"Unsupported file type '{selected.ContentType}'. Use a JPEG, PNG, WebP or TIFF image.";
+            return;
+        }
+        if (selected.Size > 25 * 1024 * 1024)
+        {
+            fileError = "This file exceeds the 25 MB upload limit.";
+            return;
+        }
+        fileError = null;
+        learnFile = selected;
+        if (selected.Size <= 8 * 1024 * 1024)
+        {
+            await using var stream = selected.OpenReadStream(8 * 1024 * 1024);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            learnPreviewUrl = $"data:{selected.ContentType};base64,{Convert.ToBase64String(memory.ToArray())}";
+        }
+    }
+    async Task LoadLearnSample() => await Run(async () => {
+        var base64 = await Js.InvokeAsync<string>("bankNoteFiles.fetchBase64", "samples/500-taka-banknote.png");
+        learnBytes = Convert.FromBase64String(base64);
+        learnPreviewUrl = "data:image/png;base64," + base64;
+        learnFile = null; fileError = null; ocrResult = null;
+    });
+    async Task ReadLearnOcr() => await Run(async () => {
+        JsonNode result;
+        if (learnBytes is not null)
+        {
+            using var memory = new MemoryStream(learnBytes);
+            result = await Api.OcrRead(memory, "note.png", "image/png");
+        }
+        else if (learnFile is not null)
+        {
+            await using var stream = learnFile.OpenReadStream(25 * 1024 * 1024);
+            result = await Api.OcrRead(stream, learnFile.Name, learnFile.ContentType);
+        }
+        else return;
+        ocrResult = result;
+        if (teachSerial.Length == 0 && result["serial_candidates"] is JsonArray candidates && candidates.Count > 0)
+            teachSerial = candidates[0]?.ToString() ?? "";
+    });
+    async Task SaveLearnSample() => await Run(async () => {
+        JsonNode saved;
+        if (learnBytes is not null)
+        {
+            using var memory = new MemoryStream(learnBytes);
+            saved = await Api.CreateLearningSample(memory, "note.png", "image/png", teachProfile, teachAuthenticity, teachSide, teachNoteId, teachSerial, teachNote);
+        }
+        else if (learnFile is not null)
+        {
+            await using var stream = learnFile.OpenReadStream(25 * 1024 * 1024);
+            saved = await Api.CreateLearningSample(stream, learnFile.Name, learnFile.ContentType, teachProfile, teachAuthenticity, teachSide, teachNoteId, teachSerial, teachNote);
+        }
+        else return;
+        notice = $"Teaching sample saved (label: {saved["authenticity"]}). Export it into a training dataset below when ready.";
+        teachNote = "";
+        await LoadLearnSamples();
+    });
+    async Task ExportLearnDataset() => await Run(async () => {
+        exportResult = await Api.Post("api/v1/learning/export", new { profile_key = teachProfile });
+        notice = "Dataset exported. See the audit summary below before training.";
     });
     async Task ToggleCamera()
     {

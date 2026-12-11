@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "dataset_id": "manual-learning-INR-2000-2016",
+  "version": "1",
+  "sources": [
+    {
+      "id": "manual-learning-inbox",
+      "owner": "BankNoteAI manual learning inbox",
+      "license_name": "Internal operator-attested training collection",
+      "license_reference": "portal-learn",
+      "commercial_use_authorized": false,
+      "authorization_reference": null
+    }
+  ],
+  "samples": [
+    {
+      "id": "c1371f6c-68c3-44b2-a92e-ee704bf70323",
+      "physical_note_id": "manual-202e0fbe7de6",
+      "source_id": "manual-learning-inbox",
+      "profile_key": "INR:2000:2016",
+      "side": "front",
+      "channel": "RGB_FRONT",
+      "file_path": "unknown/manual-202e0fbe7de6__front_rgb_c1371f6c.png",
+      "sha256": "202e0fbe7de665ff34a4d1b95dc29e7d64cab378fa8f7ca16c978732e247bdcf",
+      "authenticity": "unknown",
+      "label_reference": "manual-learning:c1371f6c-68c3-44b2-a92e-ee704bf70323",
+      "label_reviewer": "admin",
+      "split": "train",
+      "acquisition_id": "portal-manual-learning",
+      "device_id": "portal-upload",
+      "calibration_id": "manual-learning",
+      "derived_from": null
+    }
+  ]
+}

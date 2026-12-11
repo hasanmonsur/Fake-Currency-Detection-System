@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -143,6 +144,52 @@ public sealed class ApiSession : IDisposable
         artifactContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         form.Add(artifactContent, "artifact", Path.GetFileName(artifactName));
         using var response = await http.PostAsync($"api/v1/models/register?signature={Uri.EscapeDataString(signature)}", form);
+        return await Read(response);
+    }
+
+    public async Task<byte[]> GetBytes(string path)
+    {
+        await EnsureFresh();
+        using var response = await http.GetAsync(path);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+            JsonNode? json = null;
+            try { json = JsonNode.Parse(Encoding.UTF8.GetString(bytes)); }
+            catch (JsonException) { }
+            throw new ApiException(response.StatusCode, ErrorMessage(json, response.StatusCode));
+        }
+        return bytes;
+    }
+
+    public async Task<JsonNode> OcrRead(Stream stream, string filename, string contentType)
+    {
+        await EnsureFresh();
+        using var form = new MultipartFormDataContent();
+        using var content = new StreamContent(stream);
+        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        form.Add(content, "file", Path.GetFileName(filename));
+        using var response = await http.PostAsync("api/v1/ocr/read", form);
+        return await Read(response);
+    }
+
+    public async Task<JsonNode> CreateLearningSample(
+        Stream stream, string filename, string contentType,
+        string profileKey, string authenticity, string side,
+        string physicalNoteId, string serial, string note)
+    {
+        await EnsureFresh();
+        using var form = new MultipartFormDataContent();
+        using var content = new StreamContent(stream);
+        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        form.Add(content, "file", Path.GetFileName(filename));
+        form.Add(new StringContent(profileKey), "profile_key");
+        form.Add(new StringContent(authenticity), "authenticity");
+        form.Add(new StringContent(side), "side");
+        form.Add(new StringContent(physicalNoteId), "physical_note_id");
+        form.Add(new StringContent(serial), "serial");
+        form.Add(new StringContent(note), "note");
+        using var response = await http.PostAsync("api/v1/learning/samples", form);
         return await Read(response);
     }
 

@@ -33,6 +33,7 @@ aside::-webkit-scrollbar{width:8px}
 aside::-webkit-scrollbar-thumb{background:#3f6b58;border-radius:4px}
 aside::-webkit-scrollbar-track{background:#102f29}
 .camera-video{display:block;width:100%;max-width:520px;border-radius:10px;border:1px solid #dce4db;background:#000}
+.ocr-text{white-space:pre-wrap;max-height:220px}
 .metric-tile{margin:0;padding:20px}
 .metric-tile strong{font-size:20px;overflow-wrap:anywhere}
 @media print{aside,header,.toolbar,.filter-row,button{display:none!important}main{margin:0;width:100%}.content{max-width:none;padding:0}.panel{break-inside:avoid}}
