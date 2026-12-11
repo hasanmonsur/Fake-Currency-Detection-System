@@ -21,6 +21,7 @@ from ..application.users import UserConflictError, UserNotFoundError
 from ..config import Settings, get_settings
 from ..domain.errors import AuthenticationFailedError, NotAuthorizedError, PolicyViolation
 from ..infrastructure.db.session import (
+    assert_schema_current,
     create_engine_from_settings,
     create_session_factory,
     init_schema,
@@ -47,6 +48,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if settings.env in {"dev", "test"}:
         init_schema(engine)
         seed_profiles(create_session_factory(engine), settings.registry_dir)
+    # Fail loudly on schema drift (e.g. a create_all-era database missing later
+    # migration columns) instead of 500s on the first authenticated request.
+    assert_schema_current(engine)
     app.state.session_factory = create_session_factory(engine)
     try:
         yield

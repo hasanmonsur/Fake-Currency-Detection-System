@@ -273,6 +273,26 @@ def test_decision_context_and_evidence_round_trip():
     assert Evidence.from_dict(ev.to_dict()) == ev
 
 
+def test_schema_drift_detection(tmp_path):
+    from sqlalchemy import create_engine, text
+
+    from banknoteai.infrastructure.db.session import (
+        SchemaDriftError,
+        assert_schema_current,
+        init_schema,
+        schema_drift,
+    )
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'drift.db'}")
+    init_schema(engine)
+    assert_schema_current(engine)  # fresh schema has no drift
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users DROP COLUMN must_change_password"))
+    assert schema_drift(engine)["users"] == ["must_change_password"]
+    with pytest.raises(SchemaDriftError, match="must_change_password"):
+        assert_schema_current(engine)
+
+
 def test_dead_letter_requeue_requires_admin_or_service(tmp_path):
     from sqlalchemy import create_engine
 
