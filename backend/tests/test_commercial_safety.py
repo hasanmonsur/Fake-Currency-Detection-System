@@ -218,6 +218,39 @@ def test_expired_revoked_and_malformed_expiry_models_cannot_activate(tmp_path):
     service.verify_for_activation(model)  # far-future expiry remains usable
 
 
+def test_manifest_profile_binding_fails_closed_and_passes_when_registered(tmp_path):
+    # No DB handle -> no registry proof -> fail closed.
+    service, model, _ = signed_model(tmp_path, profile_key="TEST:1:A")
+    with pytest.raises(ModelRejectedError, match="not in the approved registry"):
+        service.verify_for_activation(model)
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from banknoteai.infrastructure.db.base import Base
+    from banknoteai.infrastructure.db.models import CurrencyProfileRecord
+    from banknoteai.infrastructure.db.uow import SqlUnitOfWork
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'models.db'}")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    with factory() as session:
+        session.add(
+            CurrencyProfileRecord(
+                key="TEST:1:A", version="1", payload={}, checksum="x", enabled=True
+            )
+        )
+        session.commit()
+
+    service.uow_factory = lambda: SqlUnitOfWork(factory)
+    service.verify_for_activation(model)  # registered profile binding passes
+
+    service2, model2, _ = signed_model(tmp_path, profile_key="TEST:9:Z")
+    service2.uow_factory = lambda: SqlUnitOfWork(factory)
+    with pytest.raises(ModelRejectedError, match="not in the approved registry"):
+        service2.verify_for_activation(model2)
+
+
 def test_decision_context_and_evidence_round_trip():
     from banknoteai.domain.enums import CaptureChannel, DeviceStatus
 

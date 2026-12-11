@@ -63,6 +63,11 @@ class ModelService:
         if model.manifest.get("training_status") == "UNTRAINED":
             raise ModelRejectedError("untrained models cannot be activated")
         self._enforce_manifest_lifecycle(model.manifest)
+        declared_profile = model.manifest.get("profile_key")
+        if declared_profile and not self._manifest_profile_registered(str(declared_profile)):
+            raise ModelRejectedError(
+                f"model manifest profile {declared_profile} is not in the approved registry"
+            )
         if self.require_commercial_release:
             raise ModelRejectedError(
                 "commercial model activation is unavailable until independent qualification "
@@ -93,6 +98,17 @@ class ModelService:
             expiry = expiry.replace(tzinfo=UTC)
         if expiry <= datetime.now(UTC):
             raise ModelRejectedError(f"model bundle expired at {expires_at}")
+
+    def _manifest_profile_registered(self, profile_key: str) -> bool:
+        """A manifest may bind itself to one currency profile; unknown bindings fail closed."""
+        try:
+            uow = self.uow_factory()
+        except Exception:  # noqa: BLE001 - no DB handle means no registry proof
+            return False
+        if uow is None:
+            return False
+        with uow as unit:
+            return any(record.key == profile_key for record in unit.profiles.all())
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -149,6 +165,11 @@ class ModelService:
         key_fingerprint = self._verify(manifest, signature)
         # An expired or signer-revoked bundle may never enter the registry.
         self._enforce_manifest_lifecycle(manifest)
+        declared_profile = manifest.get("profile_key")
+        if declared_profile and not self._manifest_profile_registered(str(declared_profile)):
+            raise ModelRejectedError(
+                f"model manifest profile {declared_profile} is not in the approved registry"
+            )
 
         storage_key, digest = self.bundle_store.put(filename, artifact)
         self.bundle_store.write_manifest(storage_key, manifest)
