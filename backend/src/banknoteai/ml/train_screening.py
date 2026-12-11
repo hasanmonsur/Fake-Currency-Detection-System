@@ -65,10 +65,14 @@ def image_tensor(path: Path, size: int = 224):
 def make_model(architecture: str):
     import torch
     from torchvision.models import (
+        convnext_tiny,
+        densenet121,
+        efficientnet_b3,
         efficientnet_v2_s,
         mobilenet_v3_large,
         mobilenet_v3_small,
         resnet18,
+        resnet50,
     )
 
     if architecture == "mobilenet_v3_large":
@@ -80,9 +84,21 @@ def make_model(architecture: str):
     elif architecture == "efficientnet_v2_s":
         model = efficientnet_v2_s(weights=None)
         model.classifier[-1] = torch.nn.Linear(model.classifier[-1].in_features, len(LABELS))
+    elif architecture == "efficientnet_b3":
+        model = efficientnet_b3(weights=None)
+        model.classifier[-1] = torch.nn.Linear(model.classifier[-1].in_features, len(LABELS))
     elif architecture == "resnet18":
         model = resnet18(weights=None)
         model.fc = torch.nn.Linear(model.fc.in_features, len(LABELS))
+    elif architecture == "resnet50":
+        model = resnet50(weights=None)
+        model.fc = torch.nn.Linear(model.fc.in_features, len(LABELS))
+    elif architecture == "densenet121":
+        model = densenet121(weights=None)
+        model.classifier = torch.nn.Linear(model.classifier.in_features, len(LABELS))
+    elif architecture == "convnext_tiny":
+        model = convnext_tiny(weights=None)
+        model.classifier[-1] = torch.nn.Linear(model.classifier[-1].in_features, len(LABELS))
     else:
         raise ValueError("unsupported architecture")
     return model
@@ -313,7 +329,11 @@ def main():
             "mobilenet_v3_large",
             "mobilenet_v3_small",
             "efficientnet_v2_s",
+            "efficientnet_b3",
             "resnet18",
+            "resnet50",
+            "densenet121",
+            "convnext_tiny",
         ],
         default="mobilenet_v3_large",
     )

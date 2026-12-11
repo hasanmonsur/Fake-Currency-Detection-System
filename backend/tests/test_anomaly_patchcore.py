@@ -160,7 +160,17 @@ def test_greedy_kcenter_coreset():
 
 
 @pytest.mark.parametrize(
-    "architecture", ["mobilenet_v3_large", "mobilenet_v3_small", "efficientnet_v2_s", "resnet18"]
+    "architecture",
+    [
+        "mobilenet_v3_large",
+        "mobilenet_v3_small",
+        "efficientnet_v2_s",
+        "efficientnet_b3",
+        "resnet18",
+        "resnet50",
+        "densenet121",
+        "convnext_tiny",
+    ],
 )
 def test_screening_architectures_forward_binary_logits(architecture):
     torch = pytest.importorskip("torch")

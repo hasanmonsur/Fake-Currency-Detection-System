@@ -76,7 +76,7 @@ def vision_pipeline_provider(
     import logging
 
     from ..infrastructure.security.crypto import sha256_hex
-    from ..vision.anomaly import PatchCoreRuntime
+    from ..vision.anomaly import PaDiMRuntime, PatchCoreRuntime
     from ..vision.onnx import OnnxRuntime
 
     service = ModelService(
@@ -97,6 +97,8 @@ def vision_pipeline_provider(
             runtime_config = active.manifest.get("runtime", {})
             if runtime_config.get("model_type") == "patchcore":
                 runtimes[kind] = PatchCoreRuntime(store.path(active.storage_key), active.manifest)
+            elif runtime_config.get("model_type") == "padim":
+                runtimes[kind] = PaDiMRuntime(store.path(active.storage_key), active.manifest)
             else:
                 runtimes[kind] = OnnxRuntime(store.path(active.storage_key), active.manifest)
         except Exception:

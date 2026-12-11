@@ -217,3 +217,211 @@ class PatchCoreRuntime:
             norm_std=self.norm_std,
         )
         return squashed
+
+
+# ---------------------------------------------------------------------------
+# PaDiM: per-position multivariate Gaussian over randomly projected patches.
+# Bundle zip: backbone.onnx + padim_stats.npz (mean, precision, projection)
+# + config.json. Same safety posture as PatchCore: evidence only, INCONCLUSIVE
+# until an operating point is validated on authorized captures.
+# ---------------------------------------------------------------------------
+
+PADIM_REQUIRED_FILES = ("backbone.onnx", "padim_stats.npz", "config.json")
+
+
+@dataclass(frozen=True, slots=True)
+class PaDiMBundle:
+    backbone_path: Path
+    mean: np.ndarray
+    precision: np.ndarray
+    projection: np.ndarray
+    config: dict[str, Any]
+    workdir: Path
+
+
+def load_padim_bundle(bundle_path: Path) -> PaDiMBundle:
+    if not zipfile.is_zipfile(bundle_path):
+        raise BundleError("padim bundle must be a zip archive")
+    workdir = Path(tempfile.mkdtemp(prefix="banknoteai-padim-"))
+    with zipfile.ZipFile(bundle_path) as archive:
+        names = archive.namelist()
+        for required in PADIM_REQUIRED_FILES:
+            if required not in names:
+                raise BundleError(f"padim bundle is missing {required}")
+        for name in names:
+            if not _safe_member(name):
+                raise BundleError(f"unsafe bundle member name: {name!r}")
+        archive.extractall(workdir)
+
+    try:
+        config = json.loads((workdir / "config.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BundleError(f"padim config is not valid JSON: {exc}") from exc
+    try:
+        with np.load(workdir / "padim_stats.npz", allow_pickle=False) as stats:
+            mean = np.asarray(stats["mean"], dtype=np.float64)
+            precision = np.asarray(stats["precision"], dtype=np.float64)
+            projection = np.asarray(stats["projection"], dtype=np.float64)
+    except (OSError, ValueError, KeyError) as exc:
+        raise BundleError(f"padim stats cannot be loaded: {exc}") from exc
+    if mean.ndim != 2 or precision.ndim != 3 or projection.ndim != 2:
+        raise BundleError("padim stats must be mean [P,D], precision [P,D,D], projection [C,D]")
+    positions, dims = mean.shape
+    if precision.shape != (positions, dims, dims) or projection.shape[1] != dims:
+        raise BundleError("padim stats shapes are inconsistent")
+    if not (
+        np.all(np.isfinite(mean))
+        and np.all(np.isfinite(precision))
+        and np.all(np.isfinite(projection))
+    ):
+        raise BundleError("padim stats contain non-finite values")
+    return PaDiMBundle(
+        backbone_path=workdir / "backbone.onnx",
+        mean=mean,
+        precision=precision,
+        projection=projection,
+        config=config,
+        workdir=workdir,
+    )
+
+
+def mahalanobis_distances(
+    projected_patches: np.ndarray, mean: np.ndarray, precision: np.ndarray
+) -> np.ndarray:
+    """Per-position Mahalanobis distance for patches already projected to [P, D]."""
+    if projected_patches.ndim != 2 or projected_patches.shape != mean.shape:
+        raise ValueError("projected patches must match mean shape [P, D]")
+    diff = projected_patches - mean
+    dist_sq = np.einsum("pd,pde,pe->p", diff, precision, diff)
+    return np.sqrt(np.maximum(dist_sq, 0.0))
+
+
+def padim_image_scores(
+    patches: np.ndarray,
+    projection: np.ndarray,
+    mean: np.ndarray,
+    precision: np.ndarray,
+    *,
+    norm_mean: float,
+    norm_std: float,
+) -> tuple[float, float]:
+    """Return (raw max Mahalanobis distance, squashed score in [0, 1])."""
+    if patches.ndim != 2 or patches.shape[1] != projection.shape[0]:
+        raise ValueError("patches must be [P, C] matching the projection input width")
+    projected = patches @ projection
+    distances = mahalanobis_distances(projected, mean, precision)
+    raw = float(distances.max()) if distances.size else 0.0
+    std = norm_std if norm_std and math.isfinite(norm_std) and norm_std > 0 else 1.0
+    z = (raw - norm_mean) / std
+    squashed = 1.0 / (1.0 + math.exp(-max(min(z, 60.0), -60.0)))
+    return raw, float(squashed)
+
+
+class PaDiMRuntime:
+    """ONNX backbone + per-position Gaussian anomaly scorer (pipeline runtime protocol)."""
+
+    def __init__(
+        self,
+        bundle_path: Path | str,
+        manifest: dict[str, Any],
+        *,
+        session_factory: Callable[..., Any] | None = None,
+    ) -> None:
+        self.name = f"{manifest.get('name', 'padim')}@{manifest.get('version', '?')}"
+        self.manifest = manifest
+        runtime = manifest.get("runtime", {})
+        if runtime.get("model_type") != "padim":
+            raise BundleError("manifest runtime.model_type must be 'padim'")
+        self.bundle = load_padim_bundle(Path(bundle_path))
+        config = self.bundle.config
+        self.width, self.height = (
+            int(v) for v in config.get("size", runtime.get("size", [224, 224]))
+        )
+        self.resize_mode = config.get("resize_mode", runtime.get("resize_mode", "letterbox"))
+        if self.resize_mode not in ("stretch", "letterbox"):
+            raise BundleError("unsupported resize mode")
+        self.mean_norm = np.asarray(
+            config.get("mean", runtime.get("mean", [0, 0, 0])), dtype=np.float32
+        )
+        self.std_norm = np.asarray(
+            config.get("std", runtime.get("std", [1, 1, 1])), dtype=np.float32
+        )
+        if (
+            self.mean_norm.shape != (3,)
+            or self.std_norm.shape != (3,)
+            or not np.all(self.std_norm > 0)
+        ):
+            raise BundleError("normalization must specify three positive standard deviations")
+        self.norm_mean = float(config.get("norm_mean", runtime.get("norm_mean", 0.0)))
+        self.norm_std = float(config.get("norm_std", runtime.get("norm_std", 1.0)))
+        self.input_name = config.get("input_name", "image")
+        self.output_name = config.get("output_name", runtime.get("output_name", "features"))
+
+        if session_factory is None:
+            import onnxruntime as ort
+
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = 1
+            session_factory = lambda path: ort.InferenceSession(  # noqa: E731
+                str(path), sess_options=options, providers=["CPUExecutionProvider"]
+            )
+        self.session = session_factory(self.bundle.backbone_path)
+
+    def _tensor(self, image_bgr: np.ndarray) -> np.ndarray:
+        if (
+            image_bgr.dtype != np.uint8
+            or image_bgr.ndim != 3
+            or image_bgr.shape[2] != 3
+            or not image_bgr.size
+        ):
+            raise ValueError("padim requires a nonempty uint8 BGR image")
+        if self.resize_mode == "letterbox":
+            h, w = image_bgr.shape[:2]
+            scale = min(self.width / w, self.height / h)
+            rw, rh = max(1, round(w * scale)), max(1, round(h * scale))
+            resized = np.full((self.height, self.width, 3), 114, dtype=np.uint8)
+            x, y = (self.width - rw) // 2, (self.height - rh) // 2
+            resized[y : y + rh, x : x + rw] = cv2.resize(image_bgr, (rw, rh))
+        else:
+            resized = cv2.resize(image_bgr, (self.width, self.height))
+        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+        tensor = (rgb.astype(np.float32) / 255.0 - self.mean_norm) / self.std_norm
+        return np.ascontiguousarray(tensor.transpose(2, 0, 1)[None])
+
+    def _patches(self, image_bgr: np.ndarray) -> np.ndarray:
+        tensor = self._tensor(image_bgr)
+        outputs = self.session.run([self.output_name], {self.input_name: tensor})
+        features = np.asarray(outputs[0], dtype=np.float64)
+        if features.ndim != 4 or features.shape[0] != 1:
+            raise ValueError("backbone must return [1, C, H, W] patch features")
+        channels, height, width = features.shape[1], features.shape[2], features.shape[3]
+        patches = features[0].reshape(channels, height * width).T
+        expected_positions = self.bundle.mean.shape[0]
+        if patches.shape[0] != expected_positions:
+            raise ValueError(
+                f"backbone produced {patches.shape[0]} positions but the model expects "
+                f"{expected_positions}"
+            )
+        return patches
+
+    def raw_score(self, image_bgr: np.ndarray) -> float:
+        raw, _ = padim_image_scores(
+            self._patches(image_bgr),
+            self.bundle.projection,
+            self.bundle.mean,
+            self.bundle.precision,
+            norm_mean=self.norm_mean,
+            norm_std=self.norm_std,
+        )
+        return raw
+
+    def score(self, image_bgr: np.ndarray) -> float:
+        _, squashed = padim_image_scores(
+            self._patches(image_bgr),
+            self.bundle.projection,
+            self.bundle.mean,
+            self.bundle.precision,
+            norm_mean=self.norm_mean,
+            norm_std=self.norm_std,
+        )
+        return squashed
