@@ -56,7 +56,7 @@ def test_onnx_cpu_preprocessing_and_output_contract(monkeypatch, tmp_path):
             observed["providers"] = providers
 
         def get_inputs(self):
-            return [SimpleNamespace(name="image", type="tensor(float)")]
+            return [SimpleNamespace(name="image", type="tensor(float)", shape=[1, 3, 4, 8])]
 
         def get_outputs(self):
             return [SimpleNamespace(name="scores")]

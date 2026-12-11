@@ -279,6 +279,22 @@ class DecisionEngine:
                 request.profile_key,
             )
 
+        if not ctx.authentication_authorized:
+            return self._result(
+                AuthenticationResult.REVIEW,
+                score,
+                [
+                    Reason(
+                        ReasonCode.SCREENING_ONLY,
+                        "Experimental screening only; commercial authentication has not been qualified",
+                        Severity.HIGH,
+                    )
+                ],
+                evidence,
+                policy,
+                request.profile_key,
+            )
+
         reasons.append(
             Reason(
                 ReasonCode.ALL_MANDATORY_PASSED,

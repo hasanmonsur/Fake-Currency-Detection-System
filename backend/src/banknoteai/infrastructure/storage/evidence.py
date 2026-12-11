@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from ..security.crypto import AesGcmCipher, CryptoError, sha256_hex
 
@@ -61,9 +62,7 @@ class EncryptedEvidenceStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
             envelope = self.cipher.encrypt(data, aad=digest.encode("ascii"))
-            tmp = path.with_suffix(f".tmp-{os.getpid()}")
-            tmp.write_bytes(envelope)
-            os.replace(tmp, path)
+            _atomic_write(path, envelope)
         return StoredObject(
             sha256=digest,
             storage_key=f"{digest[:2]}/{digest}.bin",
@@ -107,9 +106,14 @@ class ModelBundleStore:
         digest = sha256_hex(data)
         directory = self.root / digest[:2] / digest
         directory.mkdir(parents=True, exist_ok=True)
-        target = directory / Path(filename).name
+        name = Path(filename).name
+        if not name or name in (".", "..") or any(c in name for c in '<>:"/\\|?*'):
+            raise ValueError("invalid model filename")
+        target = directory / name
         if not target.exists():
-            target.write_bytes(data)
+            _atomic_write(target, data)
+        elif sha256_hex(target.read_bytes()) != digest:
+            raise ValueError("stored model artifact digest mismatch")
         return f"{digest[:2]}/{digest}/{target.name}", digest
 
     def get(self, storage_key: str) -> bytes:
@@ -123,4 +127,17 @@ class ModelBundleStore:
 
     def write_manifest(self, storage_key: str, manifest: dict[str, Any]) -> None:
         path = self.path(storage_key).parent / "manifest.json"
-        path.write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+        _atomic_write(path, json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8"))
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    """Unique temporary files prevent simultaneous writers sharing a partial file."""
+    temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    try:
+        with temporary.open("xb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)

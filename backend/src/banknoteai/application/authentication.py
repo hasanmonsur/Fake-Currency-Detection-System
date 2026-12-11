@@ -92,7 +92,7 @@ class AuthenticationService:
             if capture.operator_id != actor.id and actor.role not in ("ADMIN", "SERVICE"):
                 raise NotAuthorizedError("session belongs to another operator")
             frames = list(uow.frames.for_session(session_id))
-            device_status = DeviceStatus.OK
+            device_status = DeviceStatus.OFFLINE
             if capture.device_id:
                 device = uow.devices.get(capture.device_id)
                 if device is not None:
@@ -159,11 +159,11 @@ class AuthenticationService:
         quality: dict[str, Any] = {}
         evidence: list[Evidence] = []
         if profile is not None:
-            image = _decode_image(image_bytes)
             outcome = self.pipeline.verify(profile, image)
             evidence = outcome.evidence
             quality = outcome.preprocessed.quality.to_dict()
             context = DecisionContext(
+                authentication_authorized=False,
                 image_quality_ok=outcome.preprocessed.quality.ok,
                 image_quality_score=outcome.preprocessed.quality.score,
                 image_quality_detail="; ".join(outcome.preprocessed.quality.reasons),
@@ -220,6 +220,7 @@ class AuthenticationService:
         required = {str(c) for c in profile.required_channels}
         missing = tuple(CaptureChannel(c) for c in sorted(required - present))
         return DecisionContext(
+            authentication_authorized=False,
             device_status=device_status,
             currency_supported=True,
             image_quality_ok=bool(quality.get("ok", False)) if has_rgb else False,

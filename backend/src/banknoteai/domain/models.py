@@ -266,6 +266,7 @@ class DecisionContext:
     image_quality_detail: str = ""
     acquisition_complete: bool = True
     missing_channels: tuple[CaptureChannel, ...] = ()
+    authentication_authorized: bool = True
 
 
 @dataclass(frozen=True, slots=True)

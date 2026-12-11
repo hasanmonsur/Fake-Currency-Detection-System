@@ -35,6 +35,9 @@ class HttpSyncTransport:
             timeout=self.timeout,
         )
         response.raise_for_status()
+        acknowledgement = response.json()
+        if not isinstance(acknowledgement, dict) or acknowledgement.get("accepted") is not True:
+            raise ValueError("central platform did not acknowledge durable acceptance")
 
 
 class SyncService:

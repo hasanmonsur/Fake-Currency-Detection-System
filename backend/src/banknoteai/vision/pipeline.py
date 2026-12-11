@@ -380,9 +380,12 @@ class VisionPipeline:
         top_score = float(prediction[top_label])
         threshold = float(feature.params.get("min_confidence", 0.6))
         passed = top_label == expected_label and top_score >= threshold
+        status = EvidenceStatus.PASS if passed else EvidenceStatus.FAIL
+        if top_score < threshold or expected_label not in prediction:
+            status = EvidenceStatus.INCONCLUSIVE
         return self._evidence(
             feature,
-            EvidenceStatus.PASS if passed else EvidenceStatus.FAIL,
+            status,
             f"classifier predicted {top_label} ({top_score:.3f}); expected {expected_label}",
             score=confidence,
             confidence=top_score,
@@ -403,13 +406,13 @@ class VisionPipeline:
                 feature, EvidenceStatus.UNAVAILABLE, "anomaly model did not return a score"
             )
         threshold = float(feature.params.get("max_anomaly_score", 0.6))
-        passed = score <= threshold
         return self._evidence(
             feature,
-            EvidenceStatus.PASS if passed else EvidenceStatus.FAIL,
-            f"anomaly score {score:.3f} (threshold <= {threshold:.2f})",
+            EvidenceStatus.INCONCLUSIVE,
+            f"experimental anomaly score {score:.3f} (threshold <= {threshold:.2f}); "
+            "calibrated decision uncertainty has not been validated",
             score=1.0 - min(max(score, 0.0), 1.0),
-            confidence=0.5,
+            confidence=None,
             metrics={"anomaly_score": score, "threshold": threshold, "model": self.anomaly.name},
         )
 

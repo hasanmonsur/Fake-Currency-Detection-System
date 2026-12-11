@@ -43,10 +43,29 @@ class ModelService:
         bundle_store: ModelBundleStore,
         *,
         pinned_public_keys: Sequence[str],
+        require_commercial_release: bool = False,
     ) -> None:
         self.uow_factory = uow_factory
         self.bundle_store = bundle_store
         self.pinned_public_keys = [self._materialise(key) for key in pinned_public_keys]
+        self.require_commercial_release = require_commercial_release
+
+    def verify_for_activation(self, model: ModelVersion) -> None:
+        """Recheck trust and bytes at every activation, rollback and runtime load."""
+        self._verify(model.manifest, model.signature)
+        try:
+            digest = sha256_hex(self.bundle_store.get(model.storage_key))
+        except (OSError, ValueError) as exc:
+            raise ModelRejectedError("model artifact is missing or inaccessible") from exc
+        if digest != model.sha256 or digest != model.manifest.get("artifact_sha256"):
+            raise ModelRejectedError("model artifact digest mismatch")
+        if model.manifest.get("training_status") == "UNTRAINED":
+            raise ModelRejectedError("untrained models cannot be activated")
+        if self.require_commercial_release:
+            raise ModelRejectedError(
+                "commercial model activation is unavailable until independent qualification "
+                "and the production release gate are implemented and approved"
+            )
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -85,6 +104,8 @@ class ModelService:
             manifest = json.loads(manifest_bytes.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ModelRejectedError(f"manifest is not valid JSON: {exc}") from exc
+        if not isinstance(manifest, dict):
+            raise ModelRejectedError("manifest must be a JSON object")
         missing = [field for field in REQUIRED_MANIFEST_FIELDS if not manifest.get(field)]
         if missing:
             raise ModelRejectedError(f"manifest is missing fields: {', '.join(missing)}")
@@ -157,6 +178,7 @@ class ModelService:
             model = uow.models.get(model_id)
             if model is None:
                 raise PolicyViolation("model referenced by approval no longer exists")
+            self.verify_for_activation(model)
             uow.models.activate(model, actor_id=approval.checker_id or "")
             uow.audit.append(
                 actor=approval.checker_id or "unknown",
@@ -177,6 +199,7 @@ class ModelService:
             previous = uow.models.previous_active(kind)
             if previous is None or active is None:
                 raise PolicyViolation(f"no previous {kind} model is available for rollback")
+            self.verify_for_activation(previous)
             active.status = "ROLLED_BACK"
             uow.models.activate(previous, actor_id=actor.id)
             uow.audit.append(

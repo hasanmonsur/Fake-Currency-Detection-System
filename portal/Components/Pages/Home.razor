@@ -10,7 +10,7 @@
 <main><header><span>Workspace / @tab</span><div>@(Api.Username ?? "Secure access") @if (Api.SignedIn) { <button class="quiet" @onclick="SignOut">Sign out</button> }</div></header>
 <section class="content"><p class="eyebrow">BANKNOTE AUTHENTICATION PLATFORM</p><h1>@(Api.SignedIn ? tab : "Welcome to your counter.")</h1>
 <p class="sub">Capture evidence, inspect results and keep every decision accountable.</p>
-<div class="notice">Development build · Hardware qualification and independent model validation are pending.</div>
+<div class="notice" role="status">Research screening only · Commercial authentication is unavailable pending hardware qualification and independent model validation. Results require qualified review.</div>
 @if (error is not null) { <div class="error" role="alert">@error</div> }
 @if (!Api.SignedIn)
 {

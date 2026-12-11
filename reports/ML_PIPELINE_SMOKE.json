@@ -1,0 +1,12 @@
+{
+  "status": "PASSED",
+  "scope": "synthetic engineering smoke only",
+  "real_banknotes_used": 0,
+  "training_step_executed": true,
+  "checkpoint_selection_executed": true,
+  "temperature_selection_executed": true,
+  "onnx_export_executed": true,
+  "onnx_max_probability_error": 1.9226464254007425e-08,
+  "commercial_release_approved": false,
+  "accuracy_claim": "None: random noise and arbitrary labels cannot validate detection"
+}

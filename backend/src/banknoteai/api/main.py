@@ -75,7 +75,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health", tags=["operations"])
     def health():
-        return {"status": "ok", "version": app.version}
+        return {
+            "status": "ok",
+            "version": app.version,
+            "assurance_level": "SCREENING_ONLY",
+            "commercial_authentication_enabled": False,
+        }
 
     # ------------------------------------------------------------------
     # Middleware

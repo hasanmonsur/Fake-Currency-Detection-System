@@ -82,6 +82,7 @@ def vision_pipeline_provider(
         lambda: SqlUnitOfWork(factory),
         bundle_store=store,
         pinned_public_keys=settings.pinned_model_public_keys,
+        require_commercial_release=settings.env in ("prod", "production", "staging"),
     )
     runtimes = {}
     for kind in ("classifier", "anomaly"):
@@ -89,7 +90,7 @@ def vision_pipeline_provider(
         if active is None:
             continue
         try:
-            service._verify(active.manifest, active.signature)
+            service.verify_for_activation(active)
             if sha256_hex(store.get(active.storage_key)) != active.sha256:
                 raise ValueError("active model artifact digest mismatch")
             runtimes[kind] = OnnxRuntime(store.path(active.storage_key), active.manifest)
@@ -177,6 +178,7 @@ def model_service(
         uow_factory=uow_factory,
         bundle_store=bundle_store,
         pinned_public_keys=settings.pinned_model_public_keys,
+        require_commercial_release=settings.env in ("prod", "production", "staging"),
     )
 
 
