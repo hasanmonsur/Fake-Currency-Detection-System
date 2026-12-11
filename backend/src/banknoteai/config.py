@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     auto_ingest_enabled: bool = False
     auto_ingest_interval_seconds: int = 60
     watch_dir: Path | None = None
+    # Fallback profile for auto-ingest when OCR detects no currency; when
+    # routing OCR is enabled, each image is routed to its best enabled
+    # profile automatically (exact > same currency > this fallback).
     auto_profile_key: str = "BDT:100:2023"
     auto_device_serial: str = "AUTO-INGEST-01"
     auto_user_username: str = "admin"

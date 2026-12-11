@@ -96,6 +96,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             device_serial=settings.auto_device_serial,
             username=settings.auto_user_username,
             interval_seconds=settings.auto_ingest_interval_seconds,
+            profile_provider=authentication.profiles,
+            route_by_ocr=settings.enable_ocr,
         )
         cron_jobs.append(
             CronJob("folder-ingest", settings.auto_ingest_interval_seconds, ingest.scan_once)

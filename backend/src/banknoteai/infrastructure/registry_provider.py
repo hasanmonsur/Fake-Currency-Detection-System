@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..domain.audit import canonical_payload
@@ -22,13 +21,20 @@ def profile_checksum(payload: dict[str, Any]) -> str:
 
 
 def seed_profiles(session_factory: sessionmaker[Session], bundled_dir: Path) -> int:
-    """Copy bundled profiles into the database exactly once."""
+    """Provision bundled profiles that are not yet in the database.
+
+    Idempotent per profile key: existing records (including ones an
+    administrator disabled or replaced via an approved proposal) are never
+    overwritten; only bundled profiles missing from the registry table are
+    inserted. Returns the number of profiles seeded by this call.
+    """
+    bundled = CurrencyRegistry.from_directory(bundled_dir)
     with session_factory() as session:
-        count = int(session.scalar(select(func.count(CurrencyProfileRecord.id))) or 0)
-        if count:
-            return 0
-        bundled = CurrencyRegistry.from_directory(bundled_dir)
+        existing = {record.key for record in CurrencyProfileRepository(session).all()}
+        seeded = 0
         for profile in bundled.list(enabled_only=False):
+            if profile.key in existing:
+                continue
             payload = profile.to_dict()
             payload.pop("key", None)
             session.add(
@@ -40,8 +46,9 @@ def seed_profiles(session_factory: sessionmaker[Session], bundled_dir: Path) -> 
                     enabled=profile.enabled,
                 )
             )
+            seeded += 1
         session.commit()
-        return len(bundled.profiles)
+        return seeded
 
 
 def jsonable(payload: Any) -> Any:

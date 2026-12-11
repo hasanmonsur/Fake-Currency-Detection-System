@@ -224,3 +224,45 @@ def test_reset_analysis_data_clears_and_allows_retake(ingest_setup):
         assert uow.decisions.list(limit=10) == []
     # Retake: the same watch folder is processed again from scratch.
     assert service.scan_once()["processed"] == 2
+
+
+def test_scan_once_routes_images_to_best_profile_by_detected_currency(ingest_setup):
+    """OCR says taka 500 -> BDT:500 profile, even if the configured fallback is INR."""
+    service, factory = ingest_setup
+    service.profile_key = "INR:2000:2016"  # configured fallback (wrong currency on purpose)
+    service.route_by_ocr = True
+    service.ocr_reader = lambda image: {  # noqa: E731 - test stub
+        "text": "পাঁচশত টাকা\nবাংলাদেশ ব্যাংক",
+        "denominations": [{"raw": "500", "suggested": 500, "exact": True}],
+    }
+
+    summary = service.scan_once()
+    assert summary["processed"] == 2 and summary["errors"] == 0
+    assert summary["profiles"] == {"BDT:500:2023": 2}
+    assert summary["routing"] == {"exact": 2}
+    assert summary["profile_key"] == "INR:2000:2016"  # fallback reported unchanged
+
+    # Dedupe happens under the routed profile, so a rescan skips both images.
+    assert service.scan_once()["skipped"] == 2
+
+    with factory() as session:
+        from banknoteai.infrastructure.db.repositories import DecisionRepository
+
+        rows = DecisionRepository(session).list(limit=10)
+        assert len(rows) == 2
+        assert {row.profile_key for row in rows} == {"BDT:500:2023"}
+        assert all(row.result != "PASS" for row in rows)  # routing never bypasses evidence
+
+
+def test_scan_once_routing_ocr_failure_uses_fallback_profile(ingest_setup):
+    service, _factory = ingest_setup
+    service.route_by_ocr = True
+
+    def exploding_reader(image):
+        raise RuntimeError("ocr engine unavailable")
+
+    service.ocr_reader = exploding_reader
+    summary = service.scan_once()
+    assert summary["processed"] == 2 and summary["errors"] == 0
+    assert summary["profiles"] == {"INR:500:2016": 2}
+    assert summary["routing"] == {"fallback": 2}

@@ -4,6 +4,10 @@ The loop is deliberately boring and fail-closed:
 
 * files are deduplicated by (SHA-256, profile) — restarts never re-decide
   the same image for the same profile;
+* when routing OCR is enabled, each image is OCR-read first and routed to
+  the best enabled profile for its detected currency/denomination
+  (exact > same currency > configured fallback); an OCR failure never
+  blocks analysis — the configured fallback profile is used;
 * every file goes through the full production analyze path (encrypted
   evidence, vision pipeline with active signed models, decision engine,
   audit chain + outbox) attributed to a dedicated auto-ingest device and
@@ -30,6 +34,7 @@ from .auth import DeviceService
 from .authentication import AuthenticationService
 from .learning import LearningService
 from .ports import UnitOfWork
+from .profile_routing import RoutingDecision, route_profile
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +108,9 @@ class AutoIngestService:
         device_serial: str = "AUTO-INGEST-01",
         username: str = "admin",
         interval_seconds: int = 60,
+        profile_provider: Any = None,
+        ocr_reader: Callable[[Any], dict[str, Any] | None] | None = None,
+        route_by_ocr: bool = False,
     ) -> None:
         self.uow_factory = uow_factory
         self.authentication = authentication
@@ -111,6 +119,15 @@ class AutoIngestService:
         self.device_serial = device_serial
         self.username = username
         self.interval_seconds = interval_seconds
+        # Automatic per-image profile routing: OCR-read the note, then pick
+        # the best enabled profile (exact > same currency > fallback).
+        self.profile_provider = (
+            profile_provider
+            if profile_provider is not None
+            else getattr(authentication, "profiles", None)
+        )
+        self.ocr_reader = ocr_reader or run_ocr
+        self.route_by_ocr = route_by_ocr
 
     # ------------------------------------------------------------------
     def _operator_and_device(self):
@@ -134,6 +151,36 @@ class AutoIngestService:
         return operator, device
 
     # ------------------------------------------------------------------
+    def _route_image(self, data: bytes, profiles: list[Any]) -> RoutingDecision:
+        """OCR-read the image and pick its best profile; never raises."""
+        if not self.route_by_ocr:
+            return RoutingDecision(self.profile_key, None, None, "fallback", 0.0, ())
+        ocr_result: dict[str, Any] | None = None
+        try:
+            image = _decode_image_bytes(data)
+            if image is not None:
+                ocr_result = self.ocr_reader(image)
+        except Exception:  # noqa: BLE001 - routing must never block analysis
+            logger.warning(
+                "auto-ingest routing OCR failed; using fallback profile %s",
+                self.profile_key,
+                exc_info=True,
+            )
+        return route_profile(ocr_result, profiles, self.profile_key)
+
+    def _enabled_profiles(self) -> list[Any]:
+        if not self.route_by_ocr or self.profile_provider is None:
+            return []
+        try:
+            reload = getattr(self.profile_provider, "reload", None)
+            if callable(reload):
+                reload()  # pick up profiles enabled/approved since last scan
+            return list(self.profile_provider.list())
+        except Exception:  # noqa: BLE001 - fall back to the configured profile
+            logger.exception("auto-ingest: profile provider unavailable; using fallback")
+            return []
+
+    # ------------------------------------------------------------------
     def scan_once(self) -> dict[str, Any]:
         summary: dict[str, Any] = {
             "scanned": 0,
@@ -141,6 +188,8 @@ class AutoIngestService:
             "skipped": 0,
             "errors": 0,
             "profile_key": self.profile_key,
+            "profiles": {},
+            "routing": {},
         }
         if not self.watch_dir.is_dir():
             summary["error"] = f"watch directory not found: {self.watch_dir}"
@@ -157,25 +206,37 @@ class AutoIngestService:
             if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES
         )
         summary["scanned"] = len(files)
+        profiles = self._enabled_profiles()
         for path in files:
             try:
                 data = path.read_bytes()
                 digest = sha256_hex(data)
+                route = self._route_image(data, profiles)
+                profile_key = route.profile_key
                 with self.uow_factory() as uow:
-                    existing = uow.decisions.by_image_sha(digest, self.profile_key)
+                    existing = uow.decisions.by_image_sha(digest, profile_key)
                     uow.commit()
                 if existing is not None:
                     summary["skipped"] += 1
                     continue
                 self.authentication.analyze_upload(
-                    profile_key=self.profile_key,
+                    profile_key=profile_key,
                     image_bytes=data,
                     content_type=CONTENT_TYPES[path.suffix.lower()],
                     actor=operator,
                     device_id=device.id,
                 )
                 summary["processed"] += 1
-                logger.info("auto-ingest analyzed %s", path.name)
+                summary["profiles"][profile_key] = summary["profiles"].get(profile_key, 0) + 1
+                summary["routing"][route.basis] = summary["routing"].get(route.basis, 0) + 1
+                logger.info(
+                    "auto-ingest analyzed %s via %s (basis=%s detected=%s/%s)",
+                    path.name,
+                    profile_key,
+                    route.basis,
+                    route.detected_currency,
+                    route.detected_denomination,
+                )
             except Exception:  # noqa: BLE001 - one bad file must not stop the loop
                 summary["errors"] += 1
                 logger.exception("auto-ingest failed on %s", path)

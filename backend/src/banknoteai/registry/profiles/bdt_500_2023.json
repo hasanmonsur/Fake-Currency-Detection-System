@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "code": "BDT",
+  "denomination": 500,
+  "series": "2023",
+  "profile_version": "0.1.0",
+  "template_bundle": "bdt_500_2023",
+  "canonical_size": [1167, 519],
+  "required_channels": ["RGB_FRONT"],
+  "enabled": true,
+  "notes": "PLACEHOLDER SCAFFOLD (v0.1.0) registered so Bangladeshi taka intake has a BDT identity before PLAN Phase 2 completes. No BDT feature geometry, templates, or trained model exist yet: the only mandatory verifier is the denomination classifier, which stays UNAVAILABLE/INCONCLUSIVE until a BDT model is trained and independently validated, so screening always escalates to REVIEW. Replace the series designation, geometry and thresholds with the authorized specification at Phase 2 sign-off; do not treat this scaffold as an authentication profile.",
+  "policy": {
+    "policy_version": "bdt-500-2023/0.1.0",
+    "pass_threshold": 0.8,
+    "review_threshold": 0.55,
+    "missing_evidence_outcome": "REVIEW"
+  },
+  "features": [
+    {
+      "id": "classifier.denomination",
+      "label": "Denomination / series classifier",
+      "kind": "CLASSIFIER",
+      "mandatory": true,
+      "weight": 1.0,
+      "params": { "min_confidence": 0.6 }
+    },
+    {
+      "id": "anomaly.unseen",
+      "label": "Unseen-abnormality anomaly score",
+      "kind": "ANOMALY",
+      "mandatory": false,
+      "weight": 1.0,
+      "params": { "max_anomaly_score": 0.6 }
+    }
+  ]
+}
