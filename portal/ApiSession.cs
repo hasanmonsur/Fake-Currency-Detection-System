@@ -115,6 +115,20 @@ public sealed class ApiSession : IDisposable
         Tokens(await Post("api/v1/auth/password", new { current_password = currentPassword, new_password = newPassword }));
     }
 
+    public async Task<JsonNode> RegisterModel(Stream manifestStream, string manifestName, Stream artifactStream, string artifactName, string signature)
+    {
+        await EnsureFresh();
+        using var form = new MultipartFormDataContent();
+        using var manifestContent = new StreamContent(manifestStream);
+        manifestContent.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        form.Add(manifestContent, "manifest", Path.GetFileName(manifestName));
+        using var artifactContent = new StreamContent(artifactStream);
+        artifactContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        form.Add(artifactContent, "artifact", Path.GetFileName(artifactName));
+        using var response = await http.PostAsync($"api/v1/models/register?signature={Uri.EscapeDataString(signature)}", form);
+        return await Read(response);
+    }
+
     public async Task<JsonNode> Analyze(string profile, Stream stream, string filename, string contentType)
     {
         await EnsureFresh();

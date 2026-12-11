@@ -1,4 +1,5 @@
 @page "/"
+@using System.Text.Json
 @using System.Text.Json.Nodes
 @inject ApiSession Api
 
@@ -12,6 +13,7 @@
 <p class="sub">Capture evidence, inspect results and keep every decision accountable.</p>
 <div class="notice" role="status">Research screening only · Commercial authentication is unavailable pending hardware qualification and independent model validation. Results require qualified review.</div>
 @if (error is not null) { <div class="error" role="alert">@error</div> }
+@if (notice is not null) { <div class="success" role="status">@notice</div> }
 @if (!Api.SignedIn)
 {
     <form class="panel login" @onsubmit="SignIn" @onsubmit:preventDefault>
@@ -94,13 +96,114 @@ else
     }
     else if (tab == "Approvals")
     {
-        <div class="panel"><h2>Maker-checker queue</h2><p>A different administrator must approve each proposed change.</p>
-        <div class="table-wrap"><table><thead><tr><th scope="col">Change</th><th scope="col">Resource</th><th scope="col">Status</th><th scope="col">Maker</th><th scope="col">Checker</th><th scope="col">Actions</th></tr></thead><tbody>@foreach (var row in Rows)
-        { <tr><td>@row["kind"]</td><td>@row["resource_id"]</td><td><span class="badge">@row["status"]</span></td><td>@row["maker_id"]</td><td>@(row["checker_id"]?.ToString() ?? "—")</td><td>
+        <div class="panel"><h2>Maker-checker queue</h2><p>A different administrator must approve each proposed change. The maker of a change can never approve it.</p>
+        <div class="filter-row"><div><label for="approval-filter">Status</label>
+        <select id="approval-filter" @bind="approvalFilter">
+            <option value="">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option>
+        </select></div>
+        @if (Api.Can("registry:approve")) { <div><label for="approval-comment">Decision comment</label><textarea id="approval-comment" class="comment-box" @bind="approvalComment" @bind:event="oninput" placeholder="Required to reject; optional to approve"></textarea></div> }
+        </div></div>
+        <div class="panel table-wrap"><table><thead><tr><th scope="col">Change</th><th scope="col">Resource</th><th scope="col">Status</th><th scope="col">Maker</th><th scope="col">Checker</th><th scope="col">Comment</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead><tbody>
+        @foreach (var row in FilteredApprovals())
+        { <tr><td><strong>@ApprovalKindLabel(row["kind"]?.ToString())</strong><br /><small class="mono hint">@row["kind"]</small></td><td>@row["resource_type"]<br /><span class="mono" title="@row["resource_id"]">@Short(row["resource_id"])</span></td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span></td><td><span class="mono" title="@row["maker_id"]">@Short(row["maker_id"])</span></td><td>@if (row["checker_id"] is null) { <span>—</span> } else { <span class="mono" title="@row["checker_id"]">@Short(row["checker_id"])</span> }</td><td>@(row["comment"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td>
             @if (row["status"]?.ToString() == "PENDING" && Api.Can("registry:approve") && row["maker_id"]?.ToString() != Api.Id)
-            { <button disabled="@busy" @onclick="() => Decide(row, true)">Approve</button><button disabled="@(busy || string.IsNullOrWhiteSpace(approvalComment))" @onclick="() => Decide(row, false)">Reject</button> }
-            else if (row["status"]?.ToString() == "PENDING") { <span>Awaiting another administrator</span> }</td></tr> }</tbody></table></div>
-        @if (Api.Can("registry:approve")) { <label for="approval-comment">Approval / rejection comment</label><textarea id="approval-comment" @bind="approvalComment" @bind:event="oninput"></textarea> }@if (!Rows.Any()) { <p class="empty">No change requests.</p> }</div>
+            { <button disabled="@busy" @onclick="() => Decide(row, true)">Approve</button> <button disabled="@(busy || string.IsNullOrWhiteSpace(approvalComment))" @onclick="() => Decide(row, false)">Reject</button> }
+            else if (row["status"]?.ToString() == "PENDING") { <span class="hint">Awaiting another administrator</span> }</td></tr> }
+        </tbody></table>@if (!FilteredApprovals().Any()) { <p class="empty">No change requests@(approvalFilter.Length > 0 ? $" with status {approvalFilter}" : "") yet.</p> }</div>
+    }
+    else if (tab == "Profiles")
+    {
+        <div class="panel table-wrap"><h2>Currency profiles</h2><table><thead><tr><th scope="col">Currency</th><th scope="col">Key</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col"></th></tr></thead><tbody>
+        @foreach (var row in Rows) { <tr class="@(selectedProfileDetail?["key"]?.ToString() == row["key"]?.ToString() ? "row-selected" : "")"><td><strong>@row["code"] @row["denomination"]</strong> · series @row["series"]</td><td><span class="mono">@row["key"]</span></td><td>@row["profile_version"]</td><td><span class="badge @(Flag(row["enabled"]) ? "st-pass" : "st-unavailable")">@(Flag(row["enabled"]) ? "ENABLED" : "DISABLED")</span></td><td><button class="quiet" @onclick="() => LoadProfileDetailFor(row)">Details</button></td></tr> }
+        </tbody></table>@if (!Rows.Any()) { <p class="empty">No currency profiles registered.</p> }</div>
+        @if (selectedProfileDetail is not null)
+        {
+            <div class="panel"><h2>Profile <span class="mono">@selectedProfileDetail["key"]</span></h2>
+            <table class="detail-table"><tbody>
+                <tr><th scope="row">Template bundle</th><td><span class="mono">@selectedProfileDetail["template_bundle"]</span></td></tr>
+                <tr><th scope="row">Canonical frame</th><td>@string.Join(" × ", selectedProfileDetail["canonical_size"]?.AsArray().Select(v => v?.ToString()) ?? []) px</td></tr>
+                <tr><th scope="row">Required channels</th><td>@string.Join(", ", selectedProfileDetail["required_channels"]?.AsArray().Select(v => v?.ToString()) ?? [])</td></tr>
+                <tr><th scope="row">Decision policy</th><td>@(selectedProfileDetail["policy"]?["policy_version"]) — PASS ≥ @(selectedProfileDetail["policy"]?["pass_threshold"]), REVIEW ≥ @(selectedProfileDetail["policy"]?["review_threshold"]), missing evidence → @(selectedProfileDetail["policy"]?["missing_evidence_outcome"])</td></tr>
+                <tr><th scope="row">Notes</th><td>@selectedProfileDetail["notes"]</td></tr>
+            </tbody></table>
+            <h3>Security features</h3>
+            <div class="table-wrap"><table><thead><tr><th scope="col">Feature</th><th scope="col">Verifier kind</th><th scope="col">Requirement</th><th scope="col">Weight</th><th scope="col">Channel</th></tr></thead><tbody>
+            @foreach (var feature in selectedProfileDetail["features"]?.AsArray().OfType<JsonNode>() ?? [])
+            { <tr><td>@feature["label"]<br /><small class="mono hint">@feature["id"]</small></td><td><span class="mono">@feature["kind"]</span></td><td><span class="badge @(Flag(feature["mandatory"]) ? "st-inconclusive" : "st-unavailable")">@(Flag(feature["mandatory"]) ? "MANDATORY" : "supporting")</span></td><td>@feature["weight"]</td><td>@feature["channel"]</td></tr> }
+            </tbody></table></div></div>
+        }
+        @if (Api.Can("registry:write"))
+        {
+            <div class="panel"><h2>Propose a profile change</h2><p>Paste a complete profile JSON (schema v1). Submitting creates a maker-checker request — a different administrator must approve it in Approvals before anything changes.</p>
+            <button disabled="@busy" @onclick="LoadProfileJson">Load selected profile as template</button>
+            <label for="profile-json">Profile JSON</label>
+            <textarea id="profile-json" class="mono-box" rows="12" @bind="profileJson" @bind:event="oninput" placeholder="Paste profile JSON here"></textarea>
+            @if (profileJsonError is not null) { <div class="error" role="alert">@profileJsonError</div> }
+            <button class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(profileJson))" @onclick="ProposeProfile">Submit for approval →</button></div>
+        }
+    }
+    else if (tab == "Devices")
+    {
+        @if (Api.Can("device:manage"))
+        {
+            <div class="panel"><h2>Enrol a capture device</h2><p>Enrolment returns a one-time API key — store it on the device immediately; it cannot be retrieved again.</p>
+            <label for="dev-name">Device name</label><input id="dev-name" @bind="devName" @bind:event="oninput" placeholder="Counter scanner 1" />
+            <label for="dev-serial">Serial number</label><input id="dev-serial" @bind="devSerial" @bind:event="oninput" placeholder="SN-001" />
+            <label for="dev-model">Model</label><input id="dev-model" @bind="devModel" @bind:event="oninput" />
+            <label for="dev-location">Location</label><input id="dev-location" @bind="devLocation" @bind:event="oninput" placeholder="Branch / counter" />
+            <label>Capture channels</label>
+            @foreach (var channel in DeviceChannelOptions) { <label class="check-row"><input type="checkbox" @bind="devChannelState[channel]" /> @channel</label> }
+            <button class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(devName) || string.IsNullOrWhiteSpace(devSerial))" @onclick="EnrolDevice">Enrol device →</button></div>
+        }
+        @if (enrolledKey is not null)
+        {
+            <div class="banner banner-warning" role="status"><strong>Device enrolled — save this API key now (shown once).</strong>Device @enrolledName (<span class="mono">@enrolledSerial</span>):<br /><span class="mono key-box">@enrolledKey</span></div>
+        }
+        <div class="panel table-wrap"><h2>Capture devices</h2><table><thead><tr><th scope="col">Device</th><th scope="col">Serial</th><th scope="col">Model / location</th><th scope="col">Channels</th><th scope="col">Status</th><th scope="col">Last seen</th>@if (Api.Can("device:manage")) { <th scope="col">Availability</th> }</tr></thead><tbody>
+        @foreach (var row in Rows) { <tr><td><strong>@row["name"]</strong></td><td><span class="mono">@row["serial_number"]</span></td><td>@row["model"]<br /><small class="hint">@row["location"]</small></td><td>@string.Join(", ", row["channels"]?.AsArray().Select(c => c?.ToString()) ?? [])</td><td><span class="badge @BadgeClass(row["status"])" title="Device status: @row["status"]">@row["status"]</span></td><td>@FmtDate(row["last_seen_at"])</td>
+        @if (Api.Can("device:manage")) { <td>@if (row["status"]?.ToString() == "OK") { <button disabled="@busy" @onclick='() => SetDeviceStatus(row, "OFFLINE")'>Set OFFLINE</button> } else { <button disabled="@busy" @onclick='() => SetDeviceStatus(row, "OK")'>Set OK</button> }</td> }</tr> }
+        </tbody></table>@if (!Rows.Any()) { <p class="empty">No devices enrolled yet.</p> }</div>
+    }
+    else if (tab == "Models")
+    {
+        @if (Api.Can("model:activate"))
+        {
+            <div class="panel"><h2>Rollback</h2><p>Restores the previously active model of each kind and demotes the current one. Rollback is audited; the demoted bundle remains available for re-approval review.</p>
+            <button disabled="@busy" @onclick='() => RollbackModel("classifier")'>Roll back classifier</button> <button disabled="@busy" @onclick='() => RollbackModel("anomaly")'>Roll back anomaly</button></div>
+        }
+        @if (Api.Can("model:write"))
+        {
+            <div class="panel" @key="modelFormVersion"><h2>Register a signed model bundle</h2><p>Upload the signed manifest JSON and the model artifact (ONNX or PatchCore zip), plus the Ed25519 signature over the canonical manifest. Registration queues a maker-checker activation request.</p>
+            <label for="model-manifest">Manifest (JSON, max 1 MB)</label><InputFile id="model-manifest" OnChange="e => modelManifestFile = e.File" accept="application/json" />
+            @if (modelManifestFile is not null) { <p class="hint">@modelManifestFile.Name · @FormatSize(modelManifestFile.Size)</p> }
+            <label for="model-artifact">Artifact (ONNX / bundle, max 256 MB)</label><InputFile id="model-artifact" OnChange="e => modelArtifactFile = e.File" />
+            @if (modelArtifactFile is not null) { <p class="hint">@modelArtifactFile.Name · @FormatSize(modelArtifactFile.Size)</p> }
+            <label for="model-signature">Signature (base64 Ed25519)</label><input id="model-signature" class="mono" @bind="modelSignature" @bind:event="oninput" />
+            <button class="primary" disabled="@(busy || modelManifestFile is null || modelArtifactFile is null || string.IsNullOrWhiteSpace(modelSignature))" @onclick="RegisterModelUpload">Register model →</button></div>
+        }
+        <div class="panel"><div class="filter-row"><div><label for="model-filter">Kind</label>
+        <select id="model-filter" @bind="modelFilter">
+            <option value="">All kinds</option><option value="classifier">Classifier</option><option value="anomaly">Anomaly</option><option value="research_screening">Research screening</option>
+        </select></div></div></div>
+        <div class="panel table-wrap"><h2>Model versions</h2><table><thead><tr><th scope="col">Model</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Registered</th><th scope="col">Activated</th><th scope="col">Signing key</th><th scope="col"></th></tr></thead><tbody>
+        @foreach (var row in FilteredModels()) { <tr><td><strong>@row["name"]</strong><br /><small class="hint">version @row["version"]</small></td><td>@row["kind"]</td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span></td><td>@FmtDate(row["created_at"])</td><td>@FmtDate(row["activated_at"])</td><td><span class="mono" title="@row["signing_key_id"]">@Short(row["signing_key_id"])</span></td><td>@if (row["status"]?.ToString() == "REGISTERED" && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }</td></tr> }
+        </tbody></table>@if (!FilteredModels().Any()) { <p class="empty">No model versions match this filter.</p> }</div>
+    }
+    else if (tab == "Audit")
+    {
+        <div class="panel"><h2>Tamper-evident audit chain</h2><p>Every security-relevant action appends a hash-chained event. Verification recomputes the chain from genesis and fails at the first broken link.</p>
+        <div class="filter-row"><div><label for="audit-action">Action filter</label><input id="audit-action" @bind="auditAction" placeholder="e.g. decision.created — blank shows all" /></div>
+        <button disabled="@busy" @onclick="Refresh">Apply filter</button>
+        @if (Api.Can("audit:verify")) { <button disabled="@busy" @onclick="VerifyAudit">Verify chain</button> }</div>
+        @if (auditVerify is not null)
+        {
+            @if (auditVerify["ok"]?.GetValue<bool>() == true)
+            { <div class="banner banner-success" role="status"><strong>Chain intact ✓</strong>@auditVerify["events"] events verified. Head: <span class="mono">@auditVerify["head_hash"]</span></div> }
+            else { <div class="banner banner-danger" role="alert"><strong>Chain broken ✗</strong>Integrity failure at event #@auditVerify["broken_at"]. Escalate to an administrator immediately.</div> }
+        }</div>
+        <div class="panel table-wrap"><table><thead><tr><th scope="col">Seq</th><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Resource</th><th scope="col">Hash</th><th scope="col">Details</th></tr></thead><tbody>
+        @foreach (var row in Rows) { <tr><td>@row["seq"]</td><td>@FmtDate(row["occurred_at"])</td><td>@row["actor"]<br /><small class="hint">@row["actor_role"]</small></td><td><span class="mono">@row["action"]</span></td><td>@row["resource_type"]<br /><span class="mono" title="@row["resource_id"]">@Short(row["resource_id"])</span></td><td><span class="mono" title="@row["event_hash"]">@Short(row["event_hash"])</span></td><td><details><summary>Inspect</summary><BankNoteAI.Portal.Components.Tables.KeyValueTable Data='row["payload"]' /></details></td></tr> }
+        </tbody></table>@if (!Rows.Any()) { <p class="empty">No audit events match this filter.</p> }</div>
     }
     else if (tab == "Users & access" && Api.Can("user:manage"))
     {
@@ -120,11 +223,28 @@ else
 @code {
     string tab = "Overview", username = "", password = "", profile = "", comment = "", approvalComment = "", outcome = "ESCALATED_TO_BRANCH";
     string? error;
+    string? notice;
     string decisionFilter = "";
+    string approvalFilter = "";
+    string modelFilter = "";
+    string auditAction = "";
     bool busy;
-    JsonNode? data, analysis, selected, replay, analysisReplay;
+    JsonNode? data, analysis, selected, replay, analysisReplay, auditVerify, selectedProfileDetail;
     IBrowserFile? file;
     string? fileError, previewUrl;
+    string profileJson = "";
+    string? profileJsonError;
+    string devName = "", devSerial = "", devModel = "generic", devLocation = "";
+    string[] DeviceChannelOptions = ["RGB_FRONT", "RGB_BACK", "UV", "INFRARED", "TRANSMITTED", "MAGNETIC", "THICKNESS"];
+    Dictionary<string, bool> devChannelState = new()
+    {
+        ["RGB_FRONT"] = true, ["RGB_BACK"] = false, ["UV"] = false, ["INFRARED"] = false,
+        ["TRANSMITTED"] = false, ["MAGNETIC"] = false, ["THICKNESS"] = false
+    };
+    string? enrolledKey, enrolledName, enrolledSerial;
+    IBrowserFile? modelManifestFile, modelArtifactFile;
+    string modelSignature = "";
+    int modelFormVersion;
     List<string> profiles = [];
     List<JsonNode> profileSummaries = [];
     List<JsonNode> sessionAnalyses = [];
@@ -138,7 +258,7 @@ else
     string[] Outcomes = ["CONFIRMED_GENUINE", "CONFIRMED_COUNTERFEIT", "ESCALATED_TO_BRANCH", "RETURNED_FOR_RESCAN"];
     IEnumerable<JsonNode> Rows => ((data is JsonArray a ? a : data?["items"] as JsonArray) ?? []).OfType<JsonNode>();
     string Short(JsonNode? value) => value?.ToString() is string s ? s[..Math.Min(10, s.Length)] : "—";
-    async Task Run(Func<Task> action) { busy = true; error = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
+    async Task Run(Func<Task> action) { busy = true; error = null; notice = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
     async Task SignIn() => await Run(async () => { await Api.Login(username, password); password = ""; tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
     async Task TestingSignedIn() => await Run(async () => { tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
     async Task SignOut() => await Run(async () => { await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); });
@@ -155,9 +275,18 @@ else
             profiles = profileSummaries.Select(p => p["key"]!.ToString()).ToList(); profile = profiles.FirstOrDefault() ?? "";
         } else if (tab == "Decisions") {
             data = await Api.Get("api/v1/decisions/" + (decisionFilter.Length == 0 ? "" : $"?result={Uri.EscapeDataString(decisionFilter)}"));
+        } else if (tab == "Approvals") {
+            data = await Api.Get("api/v1/approvals/");
+        } else if (tab == "Profiles") {
+            data = await Api.Get("api/v1/registry/profiles");
+        } else if (tab == "Devices") {
+            data = await Api.Get("api/v1/devices/");
+        } else if (tab == "Models") {
+            data = await Api.Get("api/v1/models/");
+        } else if (tab == "Audit") {
+            data = await Api.Get("api/v1/audit/" + (string.IsNullOrWhiteSpace(auditAction) ? "" : $"?action={Uri.EscapeDataString(auditAction.Trim())}&limit=100"));
         } else data = await Api.Get(tab switch {
-            "Overview" => "api/v1/decisions/dashboard", "Approvals" => "api/v1/approvals/",
-            "Profiles" => "api/v1/registry/profiles", "Devices" => "api/v1/devices/", "Models" => "api/v1/models/", _ => "api/v1/audit/" });
+            "Overview" => "api/v1/decisions/dashboard", _ => "api/v1/audit/" });
     }
     async Task ChooseFile(InputFileChangeEventArgs e)
     {
@@ -187,6 +316,8 @@ else
     string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.0} MB" : $"{bytes / 1024.0:0} KB";
     JsonNode? SelectedProfile() => profileSummaries.FirstOrDefault(p => p["key"]?.ToString() == profile);
     string BadgeClass(JsonNode? value) => "st-" + (value?.ToString()?.ToLowerInvariant() ?? "unknown");
+    bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var flag) && flag;
+    string Text(JsonNode? node) => node?.ToString() ?? "";
     string VerdictLabel(string? result) => result switch
     {
         "PASS" => "VALID",
@@ -223,6 +354,80 @@ else
     async Task ReplayAnalysis() => await Run(async () => { if (analysis is null) return; analysisReplay = await Api.Get($"api/v1/decisions/{analysis["id"]}/replay"); });
     void Inspect(JsonNode row) { selected = row; replay = null; }
     async Task Replay() => await Run(async () => { if (selected is null) return; replay = await Api.Get($"api/v1/decisions/{selected["id"]}/replay"); });
-    async Task Review() => await Run(async () => { if (selected is null) return; selected = await Api.Post($"api/v1/decisions/{selected["id"]}/review", new { outcome, comment }); await Load(); });
-    async Task Decide(JsonNode row, bool approve) => await Run(async () => { await Api.Post($"api/v1/approvals/{row["id"]}/decide", new { approve, comment = approvalComment }); await Load(); });
+    async Task Review() => await Run(async () => { if (selected is null) return; selected = await Api.Post($"api/v1/decisions/{selected["id"]}/review", new { outcome, comment }); notice = "Review recorded alongside the original machine result."; await Load(); });
+    async Task Decide(JsonNode row, bool approve) => await Run(async () => { await Api.Post($"api/v1/approvals/{row["id"]}/decide", new { approve, comment = approvalComment }); notice = approve ? "Change approved and applied." : "Change rejected."; approvalComment = ""; await Load(); });
+    IEnumerable<JsonNode> FilteredApprovals() => Rows.Where(r => approvalFilter.Length == 0 || r["status"]?.ToString() == approvalFilter);
+    IEnumerable<JsonNode> FilteredModels() => Rows.Where(r => modelFilter.Length == 0 || r["kind"]?.ToString() == modelFilter);
+    string ApprovalKindLabel(string? kind) => kind switch
+    {
+        "registry.upsert" => "Currency profile change",
+        "model.activate" => "Model activation",
+        _ => kind ?? "Change"
+    };
+    string FmtDate(JsonNode? node)
+    {
+        if (node is null) return "—";
+        return DateTimeOffset.TryParse(node.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time)
+            ? time.ToUniversalTime().ToString("dd MMM yyyy, HH:mm 'UTC'")
+            : node.ToString() ?? "—";
+    }
+    async Task LoadProfileDetailFor(JsonNode row) => await LoadProfileDetail(Text(row["key"]));
+    async Task LoadProfileDetail(string key) => await Run(async () => { selectedProfileDetail = await Api.Get($"api/v1/registry/profiles/{Uri.EscapeDataString(key)}"); });
+    async Task LoadProfileJson() => await Run(async () => {
+        var key = selectedProfileDetail?["key"]?.ToString() ?? profiles.FirstOrDefault();
+        if (key is null) return;
+        var detail = await Api.Get($"api/v1/registry/profiles/{Uri.EscapeDataString(key)}");
+        profileJson = detail.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        profileJsonError = null;
+    });
+    async Task ProposeProfile()
+    {
+        JsonObject payload;
+        try
+        {
+            payload = JsonNode.Parse(profileJson) as JsonObject ?? throw new JsonException("Profile JSON must be an object.");
+            profileJsonError = null;
+        }
+        catch (JsonException ex) { profileJsonError = $"Invalid JSON: {ex.Message}"; return; }
+        await Run(async () => {
+            await Api.Post("api/v1/registry/profiles/propose", payload);
+            notice = "Profile change proposed — a different administrator must approve it in Approvals.";
+            profileJson = "";
+        });
+    }
+    async Task EnrolDevice() => await Run(async () => {
+        var channels = devChannelState.Where(kv => kv.Value).Select(kv => kv.Key).OrderBy(c => c).ToArray();
+        var enrolled = await Api.Post("api/v1/devices/", new { name = devName.Trim(), serial_number = devSerial.Trim(), model = devModel.Trim(), location = devLocation.Trim(), channels });
+        enrolledKey = enrolled["key_hash"]?.ToString();
+        enrolledName = enrolled["name"]?.ToString();
+        enrolledSerial = enrolled["serial_number"]?.ToString();
+        notice = "Device enrolled. Save the one-time API key shown below.";
+        devName = ""; devSerial = ""; devLocation = "";
+        await Load();
+    });
+    async Task SetDeviceStatus(JsonNode row, string status) => await Run(async () => {
+        await Api.Patch($"api/v1/devices/{row["id"]}/status", new { status });
+        notice = $"Device {row["name"]} set to {status}.";
+        await Load();
+    });
+    async Task RegisterModelUpload() => await Run(async () => {
+        if (modelManifestFile is null || modelArtifactFile is null) return;
+        await using var manifestStream = modelManifestFile.OpenReadStream(1024 * 1024);
+        await using var artifactStream = modelArtifactFile.OpenReadStream(256 * 1024 * 1024);
+        await Api.RegisterModel(manifestStream, modelManifestFile.Name, artifactStream, modelArtifactFile.Name, modelSignature.Trim());
+        notice = "Model registered — a different administrator must approve activation (Approvals or the Activate button below).";
+        modelSignature = ""; modelManifestFile = null; modelArtifactFile = null; modelFormVersion++;
+        await Load();
+    });
+    async Task ActivateModel(JsonNode row) => await Run(async () => {
+        await Api.Post($"api/v1/models/activate/{row["id"]}", new { });
+        notice = $"Model {row["name"]} {row["version"]} activated.";
+        await Load();
+    });
+    async Task RollbackModel(string kind) => await Run(async () => {
+        var previous = await Api.Post($"api/v1/models/rollback/{kind}", new { });
+        notice = $"Rolled back {kind} to {previous["name"]} {previous["version"]}.";
+        await Load();
+    });
+    async Task VerifyAudit() => await Run(async () => { auditVerify = await Api.Get("api/v1/audit/verify"); });
 }

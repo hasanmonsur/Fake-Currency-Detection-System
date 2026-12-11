@@ -14,3 +14,9 @@
 .row-selected{background:#eef5ea}
 .filter-row{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
 .filter-row select{max-width:300px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.mono-box{font-family:ui-monospace,Consolas,monospace;font-size:12px;min-height:220px}
+.check-row{display:inline-flex;gap:6px;align-items:center;margin:6px 16px 6px 0;font-weight:400}
+.check-row input{width:auto;display:inline-block;margin:0}
+.key-box{display:inline-block;background:#ffffff;border:1px dashed #b0bec5;border-radius:6px;padding:8px 12px;margin-top:8px;overflow-wrap:anywhere}
+.comment-box{min-height:64px;max-width:520px}
