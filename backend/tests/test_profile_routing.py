@@ -231,7 +231,7 @@ def test_seed_profiles_inserts_only_missing(tmp_path):
     factory = create_session_factory(create_engine_from_settings(settings))
     init_schema(create_engine_from_settings(settings))
 
-    assert seed_profiles(factory, settings.registry_dir) == 3
+    assert seed_profiles(factory, settings.registry_dir) == 10
     assert seed_profiles(factory, settings.registry_dir) == 0  # idempotent
 
     with factory() as session:
@@ -243,7 +243,14 @@ def test_seed_profiles_inserts_only_missing(tmp_path):
 
     keys = {p.key for p in DbProfileProvider(factory, settings.registry_dir).list()}
     assert keys == {
+        "BDT:1:2023",
+        "BDT:2:2023",
+        "BDT:5:2023",
+        "BDT:10:2023",
+        "BDT:20:2023",
+        "BDT:50:2023",
         "BDT:100:2023",
+        "BDT:200:2023",
         "BDT:500:2023",
         "BDT:1000:2023",
     }
