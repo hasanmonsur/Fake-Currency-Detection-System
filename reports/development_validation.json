@@ -1,7 +1,8 @@
 {
   "date": "2026-12-11",
   "status": "development foundation validated; production release gates remain",
-  "backend_tests": {"passed": 36, "failed": 0, "report": "tests.xml", "warning": "Installed Starlette TestClient emits an httpx deprecation warning"},
+  "backend_tests": {"passed": 64, "failed": 0, "report": "tests.xml", "warning": "Installed Starlette TestClient emits an httpx deprecation warning"},
+  "taka_image_tests": {"passed": 28, "images": 8, "report": "taka_image_validation.json", "authenticity_labels": "not assigned", "approved_bdt_profile": false},
   "lint": "ruff check src tests passed",
   "format": "ruff format applied to src, tests and migrations",
   "portal_build": {"configuration": "Release", "errors": 0, "warnings": 0, "framework": "net10.0"},

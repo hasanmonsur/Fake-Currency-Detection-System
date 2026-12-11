@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "source": "User-supplied local taka-images directory",
+  "purpose": "Image transport, quality gating and unsupported-currency regression tests; not training or authentication accuracy evaluation",
+  "images": [
+    {
+      "filename": "100-2.jpg",
+      "sha256": "f307342014d9b0157d98306938bf16e5fa3f00a53d9129571bc44f671b70db89",
+      "width": 307,
+      "height": 136,
+      "content_type": "image/jpeg",
+      "authenticity_label": null
+    },
+    {
+      "filename": "500-taka-banknote.png",
+      "sha256": "202e0fbe7de665ff34a4d1b95dc29e7d64cab378fa8f7ca16c978732e247bdcf",
+      "width": 236,
+      "height": 145,
+      "content_type": "image/png",
+      "authenticity_label": null
+    },
+    {
+      "filename": "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg",
+      "sha256": "a9ad1855d8be019df001b0fcc7d7e95e17aec26066f57f7b53fb74e124d24463",
+      "width": 1014,
+      "height": 900,
+      "content_type": "image/jpeg",
+      "authenticity_label": null
+    },
+    {
+      "filename": "images (1).jpeg",
+      "sha256": "0073723dcd9bbb271567fabb6d6cc48f2593273852a913315a86c92daf209ea4",
+      "width": 236,
+      "height": 213,
+      "content_type": "image/jpeg",
+      "authenticity_label": null
+    },
+    {
+      "filename": "images (2).jpeg",
+      "sha256": "ae00b2c81b8f71292b8f0a6387ce9a2d51829068a542a8fe7105f0fd7818cb4b",
+      "width": 305,
+      "height": 135,
+      "content_type": "image/jpeg",
+      "authenticity_label": null
+    },
+    {
+      "filename": "images.jpeg",
+      "sha256": "def7ff2bc0c4eabb6432714ea381b6bfdc2797b983bbc183629154c15135806d",
+      "width": 335,
+      "height": 150,
+      "content_type": "image/jpeg",
+      "authenticity_label": null
+    },
+    {
+      "filename": "mqdefault.jpg",
+      "sha256": "a8e181a9f6a312a83d31ee9fb447d91d76fa54db4d3d49bb50cde913983f5091",
+      "width": 320,
+      "height": 180,
+      "content_type": "image/jpeg",
+      "authenticity_label": null
+    },
+    {
+      "filename": "photo217302.jpeg",
+      "sha256": "f00f2d09092a3faf7fca2799a4ca56ce89f4c37354acd9b333327c4637b81fcf",
+      "width": 600,
+      "height": 552,
+      "content_type": "image/jpeg",
+      "authenticity_label": null
+    }
+  ]
+}

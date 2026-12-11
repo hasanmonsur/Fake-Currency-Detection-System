@@ -1,0 +1,176 @@
+{
+  "source": "User-supplied taka-images, copied unchanged into test fixtures",
+  "images": 8,
+  "new_test_cases": 28,
+  "approved_bdt_profile": false,
+  "accuracy_claim": null,
+  "cases": [
+    {
+      "filename": "100-2.jpg",
+      "sha256": "f307342014d9b0157d98306938bf16e5fa3f00a53d9129571bc44f671b70db89",
+      "quality": {
+        "ok": false,
+        "score": 0.5705,
+        "reasons": [
+          "resolution 307x136 below minimum 900x400"
+        ],
+        "metrics": {
+          "width": 307.0,
+          "height": 136.0,
+          "laplacian_variance": 1794.3905,
+          "contrast": 39.9466,
+          "brightness": 196.0781,
+          "glare_fraction": 0.0588
+        }
+      },
+      "expected_api_result": "UNSUPPORTED",
+      "authenticity_label": null
+    },
+    {
+      "filename": "500-taka-banknote.png",
+      "sha256": "202e0fbe7de665ff34a4d1b95dc29e7d64cab378fa8f7ca16c978732e247bdcf",
+      "quality": {
+        "ok": false,
+        "score": 0.5624,
+        "reasons": [
+          "resolution 236x145 below minimum 900x400",
+          "specular glare covers 30.2% of the frame"
+        ],
+        "metrics": {
+          "width": 236.0,
+          "height": 145.0,
+          "laplacian_variance": 1552.092,
+          "contrast": 54.9482,
+          "brightness": 188.5183,
+          "glare_fraction": 0.3018
+        }
+      },
+      "expected_api_result": "UNSUPPORTED",
+      "authenticity_label": null
+    },
+    {
+      "filename": "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg",
+      "sha256": "a9ad1855d8be019df001b0fcc7d7e95e17aec26066f57f7b53fb74e124d24463",
+      "quality": {
+        "ok": true,
+        "score": 0.8339,
+        "reasons": [],
+        "metrics": {
+          "width": 1014.0,
+          "height": 900.0,
+          "laplacian_variance": 13174.8919,
+          "contrast": 69.9108,
+          "brightness": 144.3568,
+          "glare_fraction": 0.0432
+        }
+      },
+      "expected_api_result": "UNSUPPORTED",
+      "authenticity_label": null
+    },
+    {
+      "filename": "images (1).jpeg",
+      "sha256": "0073723dcd9bbb271567fabb6d6cc48f2593273852a913315a86c92daf209ea4",
+      "quality": {
+        "ok": false,
+        "score": 0.7899,
+        "reasons": [
+          "resolution 236x213 below minimum 900x400"
+        ],
+        "metrics": {
+          "width": 236.0,
+          "height": 213.0,
+          "laplacian_variance": 1765.0491,
+          "contrast": 41.8844,
+          "brightness": 162.668,
+          "glare_fraction": 0.0037
+        }
+      },
+      "expected_api_result": "UNSUPPORTED",
+      "authenticity_label": null
+    },
+    {
+      "filename": "images (2).jpeg",
+      "sha256": "ae00b2c81b8f71292b8f0a6387ce9a2d51829068a542a8fe7105f0fd7818cb4b",
+      "quality": {
+        "ok": false,
+        "score": 0.6111,
+        "reasons": [
+          "resolution 305x135 below minimum 900x400"
+        ],
+        "metrics": {
+          "width": 305.0,
+          "height": 135.0,
+          "laplacian_variance": 1315.2803,
+          "contrast": 41.1642,
+          "brightness": 194.9045,
+          "glare_fraction": 0.047
+        }
+      },
+      "expected_api_result": "UNSUPPORTED",
+      "authenticity_label": null
+    },
+    {
+      "filename": "images.jpeg",
+      "sha256": "def7ff2bc0c4eabb6432714ea381b6bfdc2797b983bbc183629154c15135806d",
+      "quality": {
+        "ok": false,
+        "score": 0.8125,
+        "reasons": [
+          "resolution 335x150 below minimum 900x400"
+        ],
+        "metrics": {
+          "width": 335.0,
+          "height": 150.0,
+          "laplacian_variance": 2564.6365,
+          "contrast": 39.8315,
+          "brightness": 161.3445,
+          "glare_fraction": 0.0041
+        }
+      },
+      "expected_api_result": "UNSUPPORTED",
+      "authenticity_label": null
+    },
+    {
+      "filename": "mqdefault.jpg",
+      "sha256": "a8e181a9f6a312a83d31ee9fb447d91d76fa54db4d3d49bb50cde913983f5091",
+      "quality": {
+        "ok": false,
+        "score": 0.8484,
+        "reasons": [
+          "resolution 320x180 below minimum 900x400"
+        ],
+        "metrics": {
+          "width": 320.0,
+          "height": 180.0,
+          "laplacian_variance": 5179.5497,
+          "contrast": 78.8265,
+          "brightness": 143.7375,
+          "glare_fraction": 0.0005
+        }
+      },
+      "expected_api_result": "UNSUPPORTED",
+      "authenticity_label": null
+    },
+    {
+      "filename": "photo217302.jpeg",
+      "sha256": "f00f2d09092a3faf7fca2799a4ca56ce89f4c37354acd9b333327c4637b81fcf",
+      "quality": {
+        "ok": false,
+        "score": 0.8333,
+        "reasons": [
+          "resolution 600x552 below minimum 900x400"
+        ],
+        "metrics": {
+          "width": 600.0,
+          "height": 552.0,
+          "laplacian_variance": 105.2767,
+          "contrast": 36.6797,
+          "brightness": 181.3594,
+          "glare_fraction": 0.0037
+        }
+      },
+      "expected_api_result": "UNSUPPORTED",
+      "authenticity_label": null
+    }
+  ]
+}

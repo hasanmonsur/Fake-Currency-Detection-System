@@ -37,3 +37,5 @@ dotnet build
 ```
 
 See [PLAN.md](PLAN.md), [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [USER_MANUAL.md](USER_MANUAL.md) and [MODEL_VALIDATION_REPORT.md](MODEL_VALIDATION_REPORT.md). Full OpenAPI specification: `backend/openapi.json`.
+
+User-supplied taka image regression cases: `python -m pytest tests/test_taka_images.py` from `backend`. All eight images are bundled as test fixtures with checksums; an approved BDT authentication profile is not included.
