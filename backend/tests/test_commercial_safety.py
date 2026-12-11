@@ -202,3 +202,39 @@ def test_training_refuses_fixture_images_without_verified_metadata(tmp_path):
     )
     with pytest.raises(ValueError, match="not eligible"):
         prepare_samples(manifest, tmp_path, "TEST:1:A")
+
+
+def test_expired_revoked_and_malformed_expiry_models_cannot_activate(tmp_path):
+    service, model, _ = signed_model(tmp_path, expires_at="2020-01-01T00:00:00+00:00")
+    with pytest.raises(ModelRejectedError, match="expired"):
+        service.verify_for_activation(model)
+    service, model, _ = signed_model(tmp_path, revoked=True)
+    with pytest.raises(ModelRejectedError, match="revoked"):
+        service.verify_for_activation(model)
+    service, model, _ = signed_model(tmp_path, expires_at="not-a-date")
+    with pytest.raises(ModelRejectedError, match="ISO-8601"):
+        service.verify_for_activation(model)
+    service, model, _ = signed_model(tmp_path, expires_at="2999-01-01T00:00:00+00:00")
+    service.verify_for_activation(model)  # far-future expiry remains usable
+
+
+def test_decision_context_and_evidence_round_trip():
+    from banknoteai.domain.enums import CaptureChannel, DeviceStatus
+
+    ctx = DecisionContext(
+        device_status=DeviceStatus.DEGRADED,
+        image_quality_ok=False,
+        image_quality_score=0.25,
+        missing_channels=(CaptureChannel.UV,),
+        authentication_authorized=False,
+    )
+    assert DecisionContext.from_dict(ctx.to_dict()) == ctx
+    ev = Evidence(
+        "f",
+        EvidenceKind.TEMPLATE_MATCH,
+        EvidenceStatus.FAIL,
+        score=0.1,
+        confidence=0.2,
+        metrics={"a": 1},
+    )
+    assert Evidence.from_dict(ev.to_dict()) == ev

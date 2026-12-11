@@ -505,6 +505,53 @@
         }
       }
     },
+    "/api/v1/decisions/{decision_id}/replay": {
+      "get": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "Replay a stored decision from its persisted evidence and context",
+        "operationId": "replay_decision_api_v1_decisions__decision_id__replay_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "decision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Decision Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReplayResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/decisions/{decision_id}/review": {
       "post": {
         "tags": [
@@ -2580,6 +2627,113 @@
           "offset"
         ],
         "title": "DecisionListResponse"
+      },
+      "DecisionReplayResponse": {
+        "properties": {
+          "decision_id": {
+            "type": "string",
+            "title": "Decision Id"
+          },
+          "stored_result": {
+            "type": "string",
+            "title": "Stored Result"
+          },
+          "stored_evidence_score": {
+            "type": "number",
+            "title": "Stored Evidence Score"
+          },
+          "stored_reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stored Reason Codes"
+          },
+          "replayable": {
+            "type": "boolean",
+            "title": "Replayable"
+          },
+          "matches": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matches"
+          },
+          "replayed_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replayed Result"
+          },
+          "replayed_evidence_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replayed Evidence Score"
+          },
+          "replayed_reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Replayed Reason Codes"
+          },
+          "policy_drift": {
+            "type": "boolean",
+            "title": "Policy Drift",
+            "default": false
+          },
+          "profile_drift": {
+            "type": "boolean",
+            "title": "Profile Drift",
+            "default": false
+          },
+          "policy_version": {
+            "type": "string",
+            "title": "Policy Version"
+          },
+          "profile_key": {
+            "type": "string",
+            "title": "Profile Key"
+          },
+          "profile_version": {
+            "type": "string",
+            "title": "Profile Version"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision_id",
+          "stored_result",
+          "stored_evidence_score",
+          "stored_reason_codes",
+          "replayable",
+          "matches",
+          "policy_version",
+          "profile_key",
+          "profile_version"
+        ],
+        "title": "DecisionReplayResponse"
       },
       "DecisionResponse": {
         "properties": {

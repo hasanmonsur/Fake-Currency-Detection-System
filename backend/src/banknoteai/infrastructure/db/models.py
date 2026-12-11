@@ -112,6 +112,7 @@ class DecisionRecord(IdMixin, Base):
     reasons: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     evidence: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     quality: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    context: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     evidence_refs: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     image_sha256: Mapped[str | None] = mapped_column(String(64), index=True)
     reviewed_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))

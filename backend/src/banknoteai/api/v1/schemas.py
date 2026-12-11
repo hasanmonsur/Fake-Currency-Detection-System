@@ -95,6 +95,24 @@ class DashboardResponse(BaseModel):
     pending_sync: int
 
 
+class DecisionReplayResponse(BaseModel):
+    decision_id: str
+    stored_result: str
+    stored_evidence_score: float
+    stored_reason_codes: list[str]
+    replayable: bool
+    matches: bool | None
+    replayed_result: str | None = None
+    replayed_evidence_score: float | None = None
+    replayed_reason_codes: list[str] = Field(default_factory=list)
+    policy_drift: bool = False
+    profile_drift: bool = False
+    policy_version: str
+    profile_key: str
+    profile_version: str
+    detail: str = ""
+
+
 class CurrencyProfileResponse(BaseModel):
     schema_version: int = 1
     key: str

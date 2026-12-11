@@ -11,7 +11,7 @@ Open the portal and sign in with your provisioned account. A full reload ends th
 | UNSUPPORTED | Use an approved alternative process for the design |
 | DEVICE_ERROR | Stop scanning and resolve device availability/calibration |
 
-Decisions shows stored results. Operators see their own records; authorized reviewers can inspect detailed evidence. Supervisors select an eligible REVIEW/SUSPECT decision, choose a disposition and enter a meaningful comment. The review is recorded alongside the original machine result.
+Decisions shows stored results. Operators see their own records; authorized reviewers can inspect detailed evidence. Supervisors select an eligible REVIEW/SUSPECT decision, choose a disposition and enter a meaningful comment. The review is recorded alongside the original machine result. "Replay decision" recomputes the outcome from the stored evidence and context snapshot and reports whether it reproduces the stored result exactly; it never changes the stored decision.
 
 Administrators create accounts through `/api/v1/users/`, enrol devices, submit versioned profiles and signed model bundles, and inspect the Approvals queue. A second administrator must approve a change. Rejections require a comment. Models are uploaded as separate manifest and artifact files; the signing key must already be pinned. Missing or invalid runtime evidence cannot be used to authenticate.
 

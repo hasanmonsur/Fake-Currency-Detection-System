@@ -16,6 +16,7 @@ from ..deps import (
 from .schemas import (
     DashboardResponse,
     DecisionListResponse,
+    DecisionReplayResponse,
     DecisionResponse,
     ReviewDecisionRequest,
 )
@@ -99,6 +100,23 @@ def get_decision(
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return _to_response(record, actor)
+
+
+@router.get(
+    "/{decision_id}/replay",
+    response_model=DecisionReplayResponse,
+    summary="Replay a stored decision from its persisted evidence and context",
+)
+def replay_decision(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:read"))],
+    decision_id: str,
+) -> DecisionReplayResponse:
+    try:
+        result = auth.replay_decision(decision_id=decision_id, actor=actor)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return DecisionReplayResponse(**result)
 
 
 @router.post(

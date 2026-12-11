@@ -46,6 +46,16 @@ else
         @if (selected is not null)
         {
             <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" />
+            <div class="panel"><h2>Decision replay</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
+            <button disabled="@busy" @onclick="Replay">Replay decision</button>
+            @if (replay is not null) { <table class="detail-table"><tbody>
+                <tr><th scope="row">Stored result</th><td>@replay["stored_result"]</td></tr>
+                <tr><th scope="row">Replayed result</th><td>@(replay["replayed_result"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">Replayable</th><td>@(replay["replayable"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">Matches stored decision</th><td>@(replay["matches"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">Policy / profile drift</th><td>@(replay["policy_drift"]?.ToString() ?? "—") / @(replay["profile_drift"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">Detail</th><td>@replay["detail"]</td></tr>
+            </tbody></table> }</div>
             @if (Api.Can("decision:review") && selected["reviewed_at"] is null && (selected["result"]?.ToString() is "REVIEW" or "SUSPECT"))
             { <div class="panel"><h2>Review decision @Short(selected["id"])</h2><label for="review-outcome">Disposition</label><select id="review-outcome" @bind="outcome">@foreach (var value in Outcomes) { <option>@value</option> }</select><label for="review-comment">Review comment</label><textarea id="review-comment" @bind="comment" @bind:event="oninput"></textarea><button class="primary" disabled="@(busy || comment.Trim().Length < 5)" @onclick="Review">Submit review</button></div> }
         }
@@ -79,7 +89,7 @@ else
     string tab = "Overview", username = "", password = "", profile = "", comment = "", approvalComment = "", outcome = "ESCALATED_TO_BRANCH";
     string? error;
     bool busy;
-    JsonNode? data, analysis, selected;
+    JsonNode? data, analysis, selected, replay;
     IBrowserFile? file;
     List<string> profiles = [];
     (string Label, string Permission)[] Sections = [
@@ -92,11 +102,11 @@ else
     string[] Outcomes = ["CONFIRMED_GENUINE", "CONFIRMED_COUNTERFEIT", "ESCALATED_TO_BRANCH", "RETURNED_FOR_RESCAN"];
     IEnumerable<JsonNode> Rows => ((data is JsonArray a ? a : data?["items"] as JsonArray) ?? []).OfType<JsonNode>();
     string Short(JsonNode? value) => value?.ToString() is string s ? s[..Math.Min(10, s.Length)] : "—";
-    async Task Run(Func<Task> action) { busy = true; error = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = null; error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
+    async Task Run(Func<Task> action) { busy = true; error = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = null; error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
     async Task SignIn() => await Run(async () => { await Api.Login(username, password); password = ""; tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
     async Task TestingSignedIn() => await Run(async () => { tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
-    async Task SignOut() => await Run(async () => { await Api.Logout(); data = analysis = selected = null; });
-    async Task Switch(string value) { tab = value; selected = null; await Refresh(); }
+    async Task SignOut() => await Run(async () => { await Api.Logout(); data = analysis = selected = replay = null; });
+    async Task Switch(string value) { tab = value; selected = replay = null; await Refresh(); }
     async Task Refresh() => await Run(Load);
     async Task Load() {
         data = null;
@@ -112,7 +122,8 @@ else
     }
     void ChooseFile(InputFileChangeEventArgs e) => file = e.File;
     async Task Analyze() => await Run(async () => { if (file is null) return; await using var stream = file.OpenReadStream(25 * 1024 * 1024); analysis = await Api.Analyze(profile, stream, file.Name, file.ContentType); });
-    void Inspect(JsonNode row) => selected = row;
+    void Inspect(JsonNode row) { selected = row; replay = null; }
+    async Task Replay() => await Run(async () => { if (selected is null) return; replay = await Api.Get($"api/v1/decisions/{selected["id"]}/replay"); });
     async Task Review() => await Run(async () => { if (selected is null) return; selected = await Api.Post($"api/v1/decisions/{selected["id"]}/review", new { outcome, comment }); await Load(); });
     async Task Decide(JsonNode row, bool approve) => await Run(async () => { await Api.Post($"api/v1/approvals/{row["id"]}/decide", new { approve, comment = approvalComment }); await Load(); });
 }

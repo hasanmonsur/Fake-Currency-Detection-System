@@ -236,6 +236,22 @@ class Evidence:
             "duration_ms": self.duration_ms,
         }
 
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Evidence":
+        """Rebuild from :meth:`to_dict` (decision replay); invalid values raise."""
+        return cls(
+            feature_id=str(data["feature_id"]),
+            kind=EvidenceKind(str(data["kind"])),
+            status=EvidenceStatus(str(data["status"])),
+            label=str(data.get("label", "")),
+            score=float(data["score"]) if data.get("score") is not None else None,
+            confidence=float(data["confidence"]) if data.get("confidence") is not None else None,
+            detail=str(data.get("detail", "")),
+            metrics=dict(data.get("metrics") or {}),
+            evidence_ref=data.get("evidence_ref"),
+            duration_ms=int(data["duration_ms"]) if data.get("duration_ms") is not None else None,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class Reason:
@@ -267,6 +283,43 @@ class DecisionContext:
     acquisition_complete: bool = True
     missing_channels: tuple[CaptureChannel, ...] = ()
     authentication_authorized: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON snapshot persisted with every decision for exact replay."""
+        return {
+            "device_status": str(self.device_status),
+            "device_message": self.device_message,
+            "currency_supported": self.currency_supported,
+            "unsupported_reason": self.unsupported_reason,
+            "image_quality_ok": self.image_quality_ok,
+            "image_quality_score": self.image_quality_score,
+            "image_quality_detail": self.image_quality_detail,
+            "acquisition_complete": self.acquisition_complete,
+            "missing_channels": [str(c) for c in self.missing_channels],
+            "authentication_authorized": self.authentication_authorized,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "DecisionContext":
+        """Rebuild from :meth:`to_dict`; unknown keys are ignored, bad enum values raise."""
+        return cls(
+            device_status=DeviceStatus(str(data.get("device_status", DeviceStatus.OFFLINE))),
+            device_message=str(data.get("device_message", "")),
+            currency_supported=bool(data.get("currency_supported", True)),
+            unsupported_reason=str(data.get("unsupported_reason", "")),
+            image_quality_ok=bool(data.get("image_quality_ok", True)),
+            image_quality_score=(
+                float(data["image_quality_score"])
+                if data.get("image_quality_score") is not None
+                else None
+            ),
+            image_quality_detail=str(data.get("image_quality_detail", "")),
+            acquisition_complete=bool(data.get("acquisition_complete", True)),
+            missing_channels=tuple(
+                CaptureChannel(str(c)) for c in data.get("missing_channels", ())
+            ),
+            authentication_authorized=bool(data.get("authentication_authorized", True)),
+        )
 
 
 @dataclass(frozen=True, slots=True)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -61,11 +62,37 @@ class ModelService:
             raise ModelRejectedError("model artifact digest mismatch")
         if model.manifest.get("training_status") == "UNTRAINED":
             raise ModelRejectedError("untrained models cannot be activated")
+        self._enforce_manifest_lifecycle(model.manifest)
         if self.require_commercial_release:
             raise ModelRejectedError(
                 "commercial model activation is unavailable until independent qualification "
                 "and the production release gate are implemented and approved"
             )
+
+    @staticmethod
+    def _enforce_manifest_lifecycle(manifest: dict[str, Any]) -> None:
+        """Signed-manifest expiry and revocation, enforced at every use.
+
+        ``revoked: true`` permanently bars the bundle (a superseded-but-valid
+        bundle keeps ``revoked`` unset so rollback stays possible).
+        ``expires_at`` is an ISO-8601 datetime; a bundle past expiry fails
+        closed everywhere it is loaded, including already-active models.
+        """
+        if manifest.get("revoked") is True:
+            raise ModelRejectedError("model bundle has been revoked by its signer")
+        expires_at = manifest.get("expires_at")
+        if expires_at is None:
+            return
+        try:
+            expiry = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ModelRejectedError(
+                f"manifest expires_at is not ISO-8601: {expires_at!r}"
+            ) from exc
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=UTC)
+        if expiry <= datetime.now(UTC):
+            raise ModelRejectedError(f"model bundle expired at {expires_at}")
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -120,6 +147,8 @@ class ModelService:
             )
         manifest["artifact_sha256"] = artifact_sha
         key_fingerprint = self._verify(manifest, signature)
+        # An expired or signer-revoked bundle may never enter the registry.
+        self._enforce_manifest_lifecycle(manifest)
 
         storage_key, digest = self.bundle_store.put(filename, artifact)
         self.bundle_store.write_manifest(storage_key, manifest)

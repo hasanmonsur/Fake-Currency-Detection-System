@@ -100,3 +100,75 @@ def test_openapi_auth_and_host_validation(client):
     assert not schema["paths"]["/api/v1/auth/login"]["post"].get("security")
     assert schema["paths"]["/api/v1/auth/me"]["get"]["security"]
     assert client.get("/health", headers={"Host": "attacker.invalid"}).status_code == 400
+
+
+def _solid_png(client_max_bytes=1024):
+    import cv2
+    import numpy as np
+
+    ok, encoded = cv2.imencode(".png", np.zeros((32, 64, 3), dtype=np.uint8))
+    assert ok
+    data = encoded.tobytes()
+    assert len(data) <= client_max_bytes, len(data)
+    return data
+
+
+def test_decision_replay_matches_and_detects_tampering(client):
+    bootstrap(client)
+    client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+    created = client.post(
+        "/api/v1/decisions/analyze?profile_key=INR:500:2016",
+        files={"file": ("note.png", _solid_png(), "image/png")},
+    )
+    assert created.status_code == 201, created.text
+    decision = created.json()
+    assert decision["result"] != "PASS"  # screening build can never authenticate
+
+    replay = client.get(f"/api/v1/decisions/{decision['id']}/replay")
+    assert replay.status_code == 200, replay.text
+    body = replay.json()
+    assert body["replayable"] is True
+    assert body["matches"] is True
+    assert body["replayed_result"] == decision["result"]
+
+    # Tampering with the stored score must be detected by replay.
+    factory = client.app.state.session_factory
+    with factory() as session:
+        from banknoteai.infrastructure.db.models import DecisionRecord
+
+        record = session.get(DecisionRecord, decision["id"])
+        record.evidence_score = 0.123456
+        session.commit()
+    tampered = client.get(f"/api/v1/decisions/{decision['id']}/replay").json()
+    assert tampered["matches"] is False
+    assert tampered["stored_evidence_score"] == 0.123456
+
+
+def test_legacy_decision_without_context_is_not_replayable(client):
+    bootstrap(client)
+    client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+    admin_id = client.get("/api/v1/auth/me").json()["id"]
+    factory = client.app.state.session_factory
+    with factory() as session:
+        from banknoteai.infrastructure.db.models import DecisionRecord
+
+        record = DecisionRecord(
+            operator_id=admin_id,
+            profile_key="INR:500:2016",
+            profile_version="1.0.0",
+            result="REVIEW",
+            evidence_score=0.5,
+            policy_version="inr-500-2016/1.0.0",
+            reasons=[{"code": "MANDATORY_EVIDENCE_MISSING"}],
+            evidence=[],
+            quality={},
+            context={},
+            evidence_refs=[],
+        )
+        session.add(record)
+        session.flush()
+        legacy_id = record.id
+        session.commit()
+    body = client.get(f"/api/v1/decisions/{legacy_id}/replay").json()
+    assert body["replayable"] is False
+    assert body["matches"] is None

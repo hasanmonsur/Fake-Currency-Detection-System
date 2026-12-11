@@ -7,7 +7,7 @@ SQLAlchemy metadata in `backend/src/banknoteai/infrastructure/db/models.py` is t
 | users, refresh_tokens | Hashed passwords, roles, account state, authentication version, forced password change, refresh rotation/revocation |
 | devices | Unique serial, supported channels, hashed device key, availability |
 | capture_sessions, capture_frames | Operator/device ownership and channel evidence |
-| decisions | Immutable machine outcome, profile/policy versions, evidence, quality and separate review disposition |
+| decisions | Immutable machine outcome, profile/policy versions, evidence, quality, decision-context snapshot (for exact replay) and separate review disposition |
 | currency_profiles | Unique design key, version, JSON payload, checksum and approval |
 | model_versions | Unique name/version, signed manifest, artifact digest, activation history |
 | approval_requests | Maker/checker state and proposed payload |

@@ -6,7 +6,7 @@ The generated `backend/openapi.json` describes exact request and response fields
 |---|---|
 | /api/v1/auth | Bootstrap first admin, login, rotate refresh, logout, current user |
 | /api/v1/users | Admin directory search/filter/pagination; role catalogue; creation/detail/update; password reset and session revocation |
-| /api/v1/decisions | Analyze multipart RGB image, list/filter/page, detail, dashboard, supervisor review |
+| /api/v1/decisions | Analyze multipart RGB image, list/filter/page, detail, dashboard, supervisor review, evidence replay |
 | /api/v1/captures | Start device-authenticated session; upload channel frames; complete; analyze |
 | /api/v1/registry | List profile summaries; authorized detail; propose version changes |
 | /api/v1/approvals | List changes; decide with a distinct checker |
@@ -17,7 +17,9 @@ The generated `backend/openapi.json` describes exact request and response fields
 
 Analyze accepts query `profile_key` and multipart `file`. Uploads are bounded before decoding. An unknown profile produces UNSUPPORTED for a valid image. Capture sessions enforce owner, device capabilities, channel uniqueness and required channels. Current production-verifier implementations process RGB only; other channels remain unavailable until a qualified adapter exists.
 
-Model registration accepts multipart `manifest` and `artifact`, with query `signature` containing the Ed25519 signature over canonical manifest JSON excluding `signature`. Manifest must bind `artifact_sha256`. Registration creates an approval. `/models/activate/{model_id}` uses the same checker workflow as `/approvals/{id}/decide`.
+`GET /api/v1/decisions/{id}/replay` (decision:read) re-runs the deterministic decision engine over the decision's persisted evidence and decision-context snapshot (device status, quality, acquisition completeness, screening authorisation) and reports whether result, evidence score and reason codes reproduce exactly. Replay is read-only apart from an audit event; current profile/policy drift is reported separately. Decisions stored before context snapshots existed return `replayable: false` instead of a reconstruction.
+
+Model registration accepts multipart `manifest` and `artifact`, with query `signature` containing the Ed25519 signature over canonical manifest JSON excluding `signature`. Manifest must bind `artifact_sha256`. Registration creates an approval. `/models/activate/{model_id}` uses the same checker workflow as `/approvals/{id}/decide`. A signed manifest may declare `expires_at` (ISO-8601) and `revoked: true`; expiry and revocation are re-checked at registration, activation, rollback and every runtime load, and an untrained (`training_status: UNTRAINED`) or digest-mismatched bundle is rejected. In staging/production, commercial activation remains blocked pending independent qualification.
 
 Sync delivery sends `Idempotency-Key`. Receiver persists payload/digest and returns success for identical retries; a key reused with a different sender/payload returns 409. The receiver stores events for downstream processing; it does not automatically merge them into local decision records.
 

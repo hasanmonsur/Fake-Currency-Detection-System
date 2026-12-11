@@ -124,10 +124,20 @@ class AuthenticationService:
                 )
             )
         else:
+            context = DecisionContext(
+                authentication_authorized=False,
+                device_status=device_status,
+                currency_supported=False,
+                unsupported_reason=(
+                    f"currency profile {capture.profile_key or 'UNKNOWN'} "
+                    "is not in the approved registry"
+                ),
+            )
             decision = self._unsupported_decision(capture.profile_key, quality)
 
         record = self._persist(
             decision=decision,
+            context=context,
             profile=profile,
             profile_key=capture.profile_key or "UNKNOWN",
             actor=actor,
@@ -186,10 +196,17 @@ class AuthenticationService:
                 )
             )
         else:
+            context = DecisionContext(
+                authentication_authorized=False,
+                device_status=DeviceStatus.OFFLINE,
+                currency_supported=False,
+                unsupported_reason=f"currency profile {profile_key} is not in the approved registry",
+            )
             decision = self._unsupported_decision(profile_key, quality)
 
         record = self._persist(
             decision=decision,
+            context=context,
             profile=profile,
             profile_key=profile_key,
             actor=actor,
@@ -253,6 +270,7 @@ class AuthenticationService:
         self,
         *,
         decision: Decision,
+        context: DecisionContext,
         profile,
         profile_key: str,
         actor: Any,
@@ -281,6 +299,7 @@ class AuthenticationService:
                     reasons=_json_safe([r.to_dict() for r in decision.reasons]),
                     evidence=_json_safe([e.to_dict() for e in decision.evidence]),
                     quality=_json_safe(quality),
+                    context=_json_safe(context.to_dict()),
                     evidence_refs=list(evidence_refs),
                     image_sha256=image_sha256,
                 )
@@ -317,6 +336,7 @@ class AuthenticationService:
                     "policy_version": decision.policy_version,
                     "reasons": [r.to_dict() for r in decision.reasons],
                     "evidence": [e.to_dict() for e in decision.evidence],
+                    "context": context.to_dict(),
                     "image_sha256": image_sha256,
                     "occurred_at": _utcnow().isoformat(),
                 },
@@ -336,6 +356,114 @@ class AuthenticationService:
             ):
                 raise NotAuthorizedError("operators may only read their own decisions")
             return record
+
+    # ------------------------------------------------------------------
+    def replay_decision(self, *, decision_id: str, actor: Any) -> dict[str, Any]:
+        """Re-run the deterministic engine over the persisted evidence/context.
+
+        Replay never rewrites the stored decision. A mismatch is reported, not
+        hidden: it means the profile/policy changed since capture, the stored
+        bytes were altered, or the engine changed. Decisions persisted before
+        context snapshots existed are reported as not replayable rather than
+        guessed at.
+        """
+        record = self.get_decision(decision_id, actor)
+        stored_reasons = [str(r.get("code", "")) for r in record.reasons or []]
+        base: dict[str, Any] = {
+            "decision_id": record.id,
+            "stored_result": record.result,
+            "stored_evidence_score": record.evidence_score,
+            "stored_reason_codes": stored_reasons,
+            "policy_version": record.policy_version,
+            "profile_key": record.profile_key,
+            "profile_version": record.profile_version,
+        }
+        if not record.context:
+            return {
+                **base,
+                "replayable": False,
+                "matches": None,
+                "detail": (
+                    "decision predates persisted decision context; exact replay unavailable"
+                ),
+            }
+
+        profile = self.profiles.get(record.profile_key)
+        policy_drift = bool(
+            profile is not None and profile.policy.policy_version != record.policy_version
+        )
+        profile_drift = bool(
+            profile is not None and profile.profile_version != record.profile_version
+        )
+        if profile is None:
+            replayed_result = (
+                AuthenticationResult.UNSUPPORTED
+                if record.result == AuthenticationResult.UNSUPPORTED.value
+                else None
+            )
+            matches = replayed_result is not None
+            result = {
+                **base,
+                "replayable": matches,
+                "matches": matches,
+                "replayed_result": str(replayed_result) if replayed_result else None,
+                "replayed_evidence_score": record.evidence_score if matches else None,
+                "replayed_reason_codes": stored_reasons if matches else [],
+                "policy_drift": False,
+                "profile_drift": False,
+                "detail": (
+                    "profile is no longer in the registry; only the unsupported outcome replays"
+                ),
+            }
+        else:
+            evidence = [Evidence.from_dict(item) for item in record.evidence or []]
+            replayed = self.engine.evaluate(
+                DecisionRequest(
+                    context=DecisionContext.from_dict(record.context),
+                    evidence=evidence,
+                    mandatory_feature_ids=[f.id for f in profile.mandatory_features],
+                    weights=profile.weights,
+                    policy=profile.policy,
+                    profile_key=record.profile_key,
+                    minimum_confidence=self.min_confidence,
+                )
+            )
+            replayed_codes = [str(c) for c in replayed.reason_codes()]
+            matches = (
+                str(replayed.result) == record.result
+                and replayed.evidence_score == record.evidence_score
+                and replayed_codes == stored_reasons
+            )
+            result = {
+                **base,
+                "replayable": True,
+                "matches": matches,
+                "replayed_result": str(replayed.result),
+                "replayed_evidence_score": replayed.evidence_score,
+                "replayed_reason_codes": replayed_codes,
+                "policy_drift": policy_drift,
+                "profile_drift": profile_drift,
+                "detail": "replayed from persisted evidence and decision context",
+            }
+
+        with self.uow_factory() as uow:
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="decision.replayed",
+                resource_type="decision",
+                resource_id=record.id,
+                payload={
+                    "matches": result["matches"],
+                    "replayable": result["replayable"],
+                    "stored_result": record.result,
+                    "replayed_result": result.get("replayed_result"),
+                    "policy_drift": result.get("policy_drift", False),
+                    "profile_drift": result.get("profile_drift", False),
+                },
+            )
+            uow.commit()
+        return result
 
     def list_decisions(
         self,
