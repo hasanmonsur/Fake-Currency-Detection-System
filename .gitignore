@@ -18,3 +18,4 @@ backend/build/
 *.user
 *.key
 *.pem
+.local/

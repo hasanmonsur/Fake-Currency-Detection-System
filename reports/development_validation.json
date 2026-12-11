@@ -1,7 +1,8 @@
 {
   "date": "2026-12-11",
   "status": "development foundation validated; production release gates remain",
-  "backend_tests": {"passed": 64, "failed": 0, "report": "tests.xml", "warning": "Installed Starlette TestClient emits an httpx deprecation warning"},
+  "backend_tests": {"passed": 65, "failed": 0, "report": "tests.xml", "warning": "Installed Starlette TestClient emits an httpx deprecation warning", "postgres_integration_enabled": true},
+  "postgresql": {"host": "localhost", "port": 5432, "database": "banknoteai", "schema_revision": "ff1fa018761d", "live_admin_login": "passed", "audit_verification": "passed", "isolated_schema_integration_test": "passed", "previous_sqlite_database": "preserved"},
   "taka_image_tests": {"passed": 28, "images": 8, "report": "taka_image_validation.json", "authenticity_labels": "not assigned", "approved_bdt_profile": false},
   "lint": "ruff check src tests passed",
   "format": "ruff format applied to src, tests and migrations",
@@ -13,7 +14,7 @@
   "not_verified": [
     "Interactive browser UI: browser access host unavailable",
     "Container build/run: Docker unavailable",
-    "PostgreSQL runtime and concurrent writers",
+    "PostgreSQL concurrent-writer load qualification",
     "Real sensor hardware, non-RGB security-feature verifiers and calibration",
     "Actual trained ONNX model parity, accuracy and unknown-design rejection",
     "Specimen authorization, provenance and independent dataset partitions",

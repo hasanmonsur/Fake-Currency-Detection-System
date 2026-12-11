@@ -8,6 +8,7 @@ from banknoteai.config import Settings
 @pytest.fixture
 def client(tmp_path):
     settings = Settings(
+        _env_file=None,
         env="test",
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         evidence_dir=tmp_path / "evidence",

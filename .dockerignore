@@ -13,3 +13,4 @@
 **/data/reports
 **/*.key
 **/*.pem
+.local

@@ -39,3 +39,13 @@ dotnet build
 See [PLAN.md](PLAN.md), [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [USER_MANUAL.md](USER_MANUAL.md) and [MODEL_VALIDATION_REPORT.md](MODEL_VALIDATION_REPORT.md). Full OpenAPI specification: `backend/openapi.json`.
 
 User-supplied taka image regression cases: `python -m pytest tests/test_taka_images.py` from `backend`. All eight images are bundled as test fixtures with checksums; an approved BDT authentication profile is not included.
+
+## Local PostgreSQL and login
+
+The current local setup uses the existing PostgreSQL service on `localhost:5432`, database `banknoteai`. Its connection URL is in the ignored `backend/.env`. Portal credentials are in the ignored `.local/login.json`; the account password is stored as an Argon2 hash in PostgreSQL. The previous SQLite file is preserved.
+
+Start the API and published portal with `powershell -NoProfile -File tools/start-local.ps1`. After changing database configuration, add `-RestartApi` to reload it. The existing PostgreSQL Windows service must be running.
+
+For a fresh installation, install the backend, set `BNAI_POSTGRES_PASSWORD` in your process environment, and run `python tools/setup_postgres.py --host localhost --port 5432 --user postgres`. The command creates a missing database, applies Alembic migrations, seeds profiles and creates the first admin with a generated password. It does not reset existing account passwords. Use a dedicated database role for a deployed environment.
+
+To include the PostgreSQL integration test, set `BNAI_TEST_POSTGRES_URL` to a test connection URL and run `python -m pytest` from `backend`. That test uses a uniquely named temporary schema and removes only its own schema afterward; the regular tests remain isolated SQLite tests. The PostgreSQL role must be permitted to create/drop schemas.
