@@ -90,7 +90,7 @@ else
         @if (sessionAnalyses.Any())
         {
             <div class="panel table-wrap"><h2>@L("This session")</h2><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Score")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
-            @foreach (var row in sessionAnalyses) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td><button class="quiet" @onclick="() => { analysis = row; analysisReplay = null; }">View</button></td></tr> }
+            @foreach (var row in sessionAnalyses) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td><button class="quiet" @onclick="() => ViewSession(row)">View</button></td></tr> }
             </tbody></table></div>
         }
     }
@@ -179,13 +179,6 @@ else
         <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Verdict")</th><th>@L("Profile")</th><th>@L("Score")</th><th>@L("Created")</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">View</button></td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No automatic analyses for this device yet. Drop note images into the watch folder or wait for the next scan.</p> }</div>
-        @if (selected is not null)
-        {
-            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" ImageUrl="@decisionImageUrl" />
-            <div class="panel"><h2>@L("Decision replay")</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
-            <button disabled="@busy" @onclick="Replay">@L("Replay decision")</button>
-            @if (replay is not null) { <p class="hint">Stored: @replay["stored_result"] · Replayed: @(replay["replayed_result"]?.ToString() ?? "—") · Matches: @(replay["matches"]?.ToString() ?? "—") — @replay["detail"]</p> }</div>
-        }
     }
     else if (tab == "Decisions")
     {
@@ -208,22 +201,6 @@ else
         <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Profile")</th><th>@L("Verdict")</th><th>@L("Score")</th><th>@L("Created")</th><th>@L("Review")</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">View</button></td><td>@row["profile_key"]</td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded for this verdict yet.</p> }</div>
-        @if (selected is not null)
-        {
-            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" ImageUrl="@decisionImageUrl" />
-            <div class="panel"><h2>@L("Decision replay")</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
-            <button disabled="@busy" @onclick="Replay">@L("Replay decision")</button>
-            @if (replay is not null) { <table class="detail-table"><tbody>
-                <tr><th scope="row">Stored result</th><td>@replay["stored_result"]</td></tr>
-                <tr><th scope="row">Replayed result</th><td>@(replay["replayed_result"]?.ToString() ?? "—")</td></tr>
-                <tr><th scope="row">Replayable</th><td>@(replay["replayable"]?.ToString() ?? "—")</td></tr>
-                <tr><th scope="row">Matches stored decision</th><td>@(replay["matches"]?.ToString() ?? "—")</td></tr>
-                <tr><th scope="row">Policy / profile drift</th><td>@(replay["policy_drift"]?.ToString() ?? "—") / @(replay["profile_drift"]?.ToString() ?? "—")</td></tr>
-                <tr><th scope="row">Detail</th><td>@replay["detail"]</td></tr>
-            </tbody></table> }</div>
-            @if (Api.Can("decision:review") && selected["reviewed_at"] is null && (selected["result"]?.ToString() is "REVIEW" or "SUSPECT"))
-            { <div class="panel"><h2>Review decision @Short(selected["id"])</h2><label for="review-outcome">Disposition</label><select id="review-outcome" @bind="outcome">@foreach (var value in Outcomes) { <option>@value</option> }</select><label for="review-comment">Review comment</label><textarea id="review-comment" @bind="comment" @bind:event="oninput"></textarea><button class="primary" disabled="@(busy || comment.Trim().Length < 5)" @onclick="Review">Submit review</button></div> }
-        }
     }
     else if (tab == "Approvals")
     {
@@ -366,6 +343,27 @@ else
         <BankNoteAI.Portal.Components.Tables.RecordTable Title="@tab" Kind="@tab" Items="Rows" />
     }
 }
+@if (showDecisionModal && selected is not null)
+{
+    <div class="modal-overlay" @onclick="CloseDecisionModal">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Decision details")</strong><button class="quiet" @onclick="CloseDecisionModal">@L("Close")</button></div>
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" ImageUrl="@decisionImageUrl" />
+            <div class="panel"><h2>@L("Decision replay")</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
+            <button disabled="@busy" @onclick="Replay">@L("Replay decision")</button>
+            @if (replay is not null) { <table class="detail-table"><tbody>
+                <tr><th scope="row">Stored result</th><td>@replay["stored_result"]</td></tr>
+                <tr><th scope="row">Replayed result</th><td>@(replay["replayed_result"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">Replayable</th><td>@(replay["replayable"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">Matches stored decision</th><td>@(replay["matches"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">Policy / profile drift</th><td>@(replay["policy_drift"]?.ToString() ?? "—") / @(replay["profile_drift"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">Detail</th><td>@replay["detail"]</td></tr>
+            </tbody></table> }</div>
+            @if (Api.Can("decision:review") && selected["reviewed_at"] is null && (selected["result"]?.ToString() is "REVIEW" or "SUSPECT"))
+            { <div class="panel"><h2>Review decision @Short(selected["id"])</h2><label for="review-outcome">Disposition</label><select id="review-outcome" @bind="outcome">@foreach (var value in Outcomes) { <option>@value</option> }</select><label for="review-comment">Review comment</label><textarea id="review-comment" @bind="comment" @bind:event="oninput"></textarea><button class="primary" disabled="@(busy || comment.Trim().Length < 5)" @onclick="Review">Submit review</button></div> }
+        </div>
+    </div>
+}
 </section></main></div>
 
 @code {
@@ -505,6 +503,8 @@ else
         ["Denomination suggestions (raw text is never rewritten):"] = "মূল্যমান পরামর্শ (মূল টেক্সট পরিবর্তন করা হয় না):",
         ["Denomination"] = "মূল্যমান",
         ["Learn"] = "শিখুন",
+        ["Decision details"] = "সিদ্ধান্ত বিবরণ",
+        ["Close"] = "বন্ধ করুন",
         ["Auto Analysis"] = "স্বয়ংক্রিয় বিশ্লেষণ",
         ["Automatic analysis results"] = "স্বয়ংক্রিয় বিশ্লেষণের ফলাফল",
         ["Notes analyzed automatically from the watch folder, per device. Results update without manual uploads."] = "ওয়াচ ফোল্ডার থেকে স্বয়ংক্রিয়ভাবে বিশ্লেষিত নোটসমূহ, ডিভাইস অনুযায়ী। ম্যানুয়াল আপলোড ছাড়াই ফলাফল আপডেট হয়।",
@@ -561,6 +561,7 @@ else
     bool busy;
     JsonNode? data, analysis, selected, replay, analysisReplay, auditVerify, selectedProfileDetail;
     string? decisionImageUrl;
+    bool showDecisionModal;
     IBrowserFile? file;
     string? fileError, previewUrl;
     IBrowserFile? learnFile;
@@ -997,7 +998,9 @@ else
         }
         catch { decisionImageUrl = null; }
     }
-    async Task Inspect(JsonNode row) { selected = row; replay = null; await LoadDecisionImage(row); }
+    async Task Inspect(JsonNode row) { selected = row; replay = null; showDecisionModal = true; await LoadDecisionImage(row); }
+    void CloseDecisionModal() => showDecisionModal = false;
+    async Task ViewSession(JsonNode row) { analysis = row; analysisReplay = null; await LoadDecisionImage(row); }
     async Task Replay() => await Run(async () => { if (selected is null) return; replay = await Api.Get($"api/v1/decisions/{selected["id"]}/replay"); });
     async Task Review() => await Run(async () => { if (selected is null) return; selected = await Api.Post($"api/v1/decisions/{selected["id"]}/review", new { outcome, comment }); await LoadDecisionImage(selected); notice = "Review recorded alongside the original machine result."; await Load(); });
     async Task Decide(JsonNode row, bool approve) => await Run(async () => { await Api.Post($"api/v1/approvals/{row["id"]}/decide", new { approve, comment = approvalComment }); notice = approve ? "Change approved and applied." : "Change rejected."; approvalComment = ""; await Load(); });
