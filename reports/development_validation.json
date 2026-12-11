@@ -1,7 +1,8 @@
 {
   "date": "2026-12-11",
   "status": "development foundation validated; production release gates remain",
-  "backend_tests": {"passed": 85, "failed": 0, "report": "tests.xml", "warning": "Installed Starlette TestClient emits an httpx deprecation warning", "postgres_integration_enabled": true},
+  "backend_tests": {"passed": 103, "failed": 0, "report": "tests.xml", "warning": "Installed Starlette TestClient emits an httpx deprecation warning", "postgres_integration_enabled": true},
+  "commercial_phase1": {"status": "engineering_deliverables_complete", "dataset_governance_tests": 18, "report": "commercial_phase1.json", "trained_banknote_models_added": false},
   "postgresql": {"host": "localhost", "port": 5432, "database": "banknoteai", "schema_revision": "3bb614c26951", "live_admin_login": "passed", "audit_verification": "passed", "isolated_schema_integration_test": "passed", "concurrent_admin_demotion_test": "passed", "previous_sqlite_database": "preserved", "pre_migration_backup": "created in ignored local backups"},
   "rbac": {"roles": 5, "permission_matrix": "read and mutation checks passed", "session_revocation": "access and refresh versions tested", "account_management": "create, filter, update, deactivate/reactivate, reset password and revoke sessions tested", "legacy_sqlite_migration": "account values and boolean defaults preserved"},
   "portal_component_checks": {"passed": 9, "command": "dotnet run --project portal.tests/BankNoteAI.Portal.Tests.csproj --configuration Release -- --live-config <private-config-path>", "covers": "table views, masked testing credentials, production/disabled gates and live user directory"},

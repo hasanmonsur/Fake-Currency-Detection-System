@@ -1,0 +1,19 @@
+{
+  "phase": 1,
+  "date": "2026-12-11",
+  "status": "engineering_deliverables_complete",
+  "commercial_release_approved": false,
+  "deliverables": ["PLAN.md", "COMMERCIAL_BACKLOG.json", "MODEL_TRAINING_PLAN.md", "configs/model_candidates.json", "DATASET_CONTRACT.md", "backend/schemas/dataset-manifest-v1.schema.json", "backend/src/banknoteai/ml/dataset.py", "tools/audit_dataset.py", "backend/tests/test_dataset_governance.py"],
+  "validation": {
+    "dataset_governance_tests": {"passed": 18, "failed": 0},
+    "full_backend_suite": {"passed": 103, "failed": 0, "postgres_integration_enabled": true, "report": "tests.xml"},
+    "lint_and_format": "passed",
+    "roadmap_dependency_graph": "acyclic and references valid phases",
+    "model_catalogue": "research candidates only; no weight install or authentication verdict"
+  },
+  "data_integrity_controls": ["versioned strict manifest", "source and label-review declarations", "confined file paths and SHA-256 verification", "physical-note and duplicate-byte partition leakage", "conflicting labels", "derivative lineage/self-reference/cycles", "unknown/quarantine and missing partition eligibility", "deterministic physical-note split allocation", "CLI success and failure behavior"],
+  "not_claimed": ["verified legal rights or label truth from metadata alone", "adequate independent sample size", "training on the eight regression note images", "downloaded or trained banknote models", "achieved counterfeit detection accuracy", "qualified hardware or commercial release"],
+  "next_phase": 2,
+  "next_required_inputs": ["authorized genuine/lawfully held counterfeit specimens and custody", "independently adjudicated labels and physical identities", "approved BDT design/feature/channel specifications", "qualified capture device and calibration information"],
+  "limitation": "Independent metadata declarations and passing software tests are not proof of specimen authority, banknote authenticity or commercial fitness."
+}

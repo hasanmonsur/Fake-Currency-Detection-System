@@ -1,0 +1,246 @@
+{
+  "$defs": {
+    "CaptureChannel": {
+      "description": "Physical acquisition channels a device can provide.",
+      "enum": [
+        "RGB_FRONT",
+        "RGB_BACK",
+        "UV",
+        "INFRARED",
+        "TRANSMITTED",
+        "MAGNETIC",
+        "THICKNESS"
+      ],
+      "title": "CaptureChannel",
+      "type": "string"
+    },
+    "DatasetSource": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "owner": {
+          "minLength": 1,
+          "title": "Owner",
+          "type": "string"
+        },
+        "license_name": {
+          "minLength": 1,
+          "title": "License Name",
+          "type": "string"
+        },
+        "license_reference": {
+          "minLength": 1,
+          "title": "License Reference",
+          "type": "string"
+        },
+        "commercial_use_authorized": {
+          "default": false,
+          "title": "Commercial Use Authorized",
+          "type": "boolean"
+        },
+        "authorization_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Authorization Reference"
+        }
+      },
+      "required": [
+        "id",
+        "owner",
+        "license_name",
+        "license_reference"
+      ],
+      "title": "DatasetSource",
+      "type": "object"
+    },
+    "NoteSample": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "physical_note_id": {
+          "minLength": 1,
+          "title": "Physical Note Id",
+          "type": "string"
+        },
+        "source_id": {
+          "minLength": 1,
+          "title": "Source Id",
+          "type": "string"
+        },
+        "profile_key": {
+          "minLength": 1,
+          "title": "Profile Key",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "front",
+            "back"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/CaptureChannel"
+        },
+        "file_path": {
+          "minLength": 1,
+          "title": "File Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "authenticity": {
+          "enum": [
+            "genuine",
+            "counterfeit",
+            "unknown",
+            "non_note"
+          ],
+          "title": "Authenticity",
+          "type": "string"
+        },
+        "label_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Reference"
+        },
+        "label_reviewer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Reviewer"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "calibration",
+            "validation",
+            "test",
+            "quarantine"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "acquisition_id": {
+          "minLength": 1,
+          "title": "Acquisition Id",
+          "type": "string"
+        },
+        "device_id": {
+          "minLength": 1,
+          "title": "Device Id",
+          "type": "string"
+        },
+        "calibration_id": {
+          "minLength": 1,
+          "title": "Calibration Id",
+          "type": "string"
+        },
+        "derived_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Derived From"
+        }
+      },
+      "required": [
+        "id",
+        "physical_note_id",
+        "source_id",
+        "profile_key",
+        "side",
+        "channel",
+        "file_path",
+        "sha256",
+        "authenticity",
+        "split",
+        "acquisition_id",
+        "device_id",
+        "calibration_id"
+      ],
+      "title": "NoteSample",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "dataset_id": {
+      "minLength": 1,
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "version": {
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/DatasetSource"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "samples": {
+      "items": {
+        "$ref": "#/$defs/NoteSample"
+      },
+      "minItems": 1,
+      "title": "Samples",
+      "type": "array"
+    }
+  },
+  "required": [
+    "dataset_id",
+    "version",
+    "sources",
+    "samples"
+  ],
+  "title": "DatasetManifest",
+  "type": "object"
+}

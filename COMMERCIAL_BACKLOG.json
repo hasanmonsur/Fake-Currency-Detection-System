@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "plan_version": "2.0",
+  "updated": "2026-12-11",
+  "product_status": "development_only",
+  "current_phase": 2,
+  "last_completed_engineering_phase": 1,
+  "phases": [
+    {"id": 0, "name": "existing development baseline", "status": "complete_development_baseline", "dependencies": [], "evidence": "reports/development_validation.json"},
+    {"id": 1, "name": "commercial scope and data governance", "status": "engineering_deliverables_complete", "dependencies": [0], "evidence": "reports/commercial_phase1.json", "commercial_release_approval": "not_granted", "tasks": [
+      {"id": "P1-01", "deliverable": "PLAN.md commercial roadmap and acceptance gates", "status": "implemented"},
+      {"id": "P1-02", "deliverable": "configs/model_candidates.json researched architecture/licensing shortlist", "status": "implemented"},
+      {"id": "P1-03", "deliverable": "dataset schema, confined byte checks, leakage/lineage validation and deterministic note grouping", "status": "implemented_and_tested"},
+      {"id": "P1-04", "deliverable": "DATASET_CONTRACT.md, test report and source references", "status": "implemented_and_verified"}
+    ]},
+    {"id": 2, "name": "authorized BDT data and feature profiles", "status": "pending_external_inputs", "dependencies": [1], "tasks": ["rights/custody and independent labels", "design/channel/feature specification", "physical-note-disjoint locked corpus", "coverage and independent test sample-size review"], "external_inputs": ["authorized genuine and lawfully held counterfeit specimens", "reviewed issuer/vendor specifications and data rights"]},
+    {"id": 3, "name": "controlled acquisition and qualified hardware", "status": "planned", "dependencies": [1, 2], "tasks": ["single-note geometry and side detection", "RGB/UV/IR/transmitted/magnetic adapters", "calibration and replay protection", "hardware safety/repeatability/fault qualification"]},
+    {"id": 4, "name": "design recognition and unknown rejection", "status": "planned", "dependencies": [2, 3], "tasks": ["MobileNetV3 baseline", "EfficientNetV2 challenger", "unknown rejection/calibration", "independent metrics and CPU ONNX parity"]},
+    {"id": 5, "name": "security-feature and anomaly evidence", "status": "planned", "dependencies": [2, 3, 4], "tasks": ["sensor-specific ROI verifiers", "PatchCore and bounded memory", "PaDiM comparison if needed", "wear/unknown-family and raw-score calibration evaluation"]},
+    {"id": 6, "name": "Latin/Bengali serial OCR", "status": "planned", "dependencies": [2, 3, 4], "tasks": ["reviewed transcriptions/alphabet", "PP-OCR Latin and Tesseract Bengali baselines", "custom CRNN/CTC if justified", "exact-string/abstention and consistency evaluation"]},
+    {"id": 7, "name": "production decision and release controls", "status": "planned", "dependencies": [4, 5, 6], "tasks": ["screening/experimental/authentication separation", "signed validation/device/profile-compatible manifests", "enforced approval/expiry/revocation", "decision replay and rollback"]},
+    {"id": 8, "name": "enterprise operations", "status": "planned", "dependencies": [1], "integration_dependencies": [3, 4, 5, 6, 7], "tasks": ["branch/device/tenant isolation", "SSO/MFA/service identity", "central materialization/reconciliation/replay", "immutable audit and key rotation", "installers/SBOM/entitlements/support runbooks"]},
+    {"id": 9, "name": "independent release qualification", "status": "planned", "dependencies": [3, 4, 5, 6, 7, 8], "tasks": ["frozen independent note-level evaluation", "security/resource/performance/soak testing", "mTLS/restore/rotation/rollback drills", "customer obligations and formal acceptance"]},
+    {"id": 10, "name": "shadow pilot and commercial launch", "status": "planned", "dependencies": [9], "tasks": ["supervised shadow/pilot discrepancy review", "support/SLA and rollback readiness", "test-account/quick-login shutdown", "signed release scope and periodic revalidation"]}
+  ],
+  "release_blockers": ["No independently approved BDT corpus or feature profiles", "No qualified multisensor device", "No trained/independently validated banknote classifier/anomaly/OCR bundle", "Production release/security/operations/pilot gates remain open"],
+  "promotion_rule": "Never equate an implemented scaffold, metadata declaration, borrowed benchmark or target metric with validated commercial authentication."
+}
