@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     sync_batch_size: int = 50
     sync_max_attempts: int = 12
 
+    # --- automatic ingestion (folder watcher -> analyze pipeline) -----
+    auto_ingest_enabled: bool = False
+    auto_ingest_interval_seconds: int = 60
+    watch_dir: Path | None = None
+    auto_profile_key: str = "INR:500:2016"
+    auto_device_serial: str = "AUTO-INGEST-01"
+    auto_user_username: str = "admin"
+
     @field_validator("env")
     @classmethod
     def _known_env(cls, value: str) -> str:
@@ -110,6 +118,10 @@ class Settings(BaseSettings):
                 raise ValueError("at least one pinned model signing key is required in production")
         if self.sync_enabled and not self.central_api_url:
             raise ValueError("central_api_url is required when sync is enabled")
+        if self.auto_ingest_enabled and not self.watch_dir:
+            raise ValueError("watch_dir is required when auto-ingest is enabled")
+        if self.auto_ingest_interval_seconds < 5:
+            raise ValueError("auto_ingest_interval_seconds must be at least 5")
         if self.require_mtls and not all((self.tls_certfile, self.tls_keyfile, self.tls_ca_certs)):
             raise ValueError("mTLS requires server certificate, key and client CA paths")
         return self

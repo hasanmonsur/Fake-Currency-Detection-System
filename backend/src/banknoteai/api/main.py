@@ -53,9 +53,52 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # migration columns) instead of 500s on the first authenticated request.
     assert_schema_current(engine)
     app.state.session_factory = create_session_factory(engine)
+
+    auto_task = None
+    auto_stop = None
+    if settings.auto_ingest_enabled and settings.watch_dir:
+        import asyncio
+
+        from ..application.authentication import AuthenticationService
+        from ..application.auto_ingest import AutoIngestService, build_auto_pipeline
+        from ..domain.decision import DecisionEngine
+        from ..infrastructure.db.uow import SqlUnitOfWork
+        from ..infrastructure.registry_provider import DbProfileProvider
+        from ..infrastructure.security.crypto import AesGcmCipher
+        from ..infrastructure.storage.evidence import EncryptedEvidenceStore
+
+        factory = app.state.session_factory
+        authentication = AuthenticationService(
+            uow_factory=lambda: SqlUnitOfWork(factory),
+            profiles=DbProfileProvider(factory, settings.registry_dir),
+            pipeline=build_auto_pipeline(factory, settings),
+            evidence_store=EncryptedEvidenceStore(
+                settings.evidence_dir, AesGcmCipher(settings.evidence_encryption_key)
+            ),
+            min_confidence=settings.decision_min_confidence,
+            engine=DecisionEngine(),
+            max_upload_bytes=settings.max_upload_bytes,
+            allowed_image_types=settings.allowed_image_types,
+        )
+        ingest = AutoIngestService(
+            uow_factory=lambda: SqlUnitOfWork(factory),
+            authentication=authentication,
+            watch_dir=settings.watch_dir,
+            profile_key=settings.auto_profile_key,
+            device_serial=settings.auto_device_serial,
+            username=settings.auto_user_username,
+            interval_seconds=settings.auto_ingest_interval_seconds,
+        )
+        auto_stop = asyncio.Event()
+        app.state.auto_ingest_stop = auto_stop
+        auto_task = asyncio.create_task(ingest.run_loop(auto_stop))
     try:
         yield
     finally:
+        if auto_stop is not None:
+            auto_stop.set()
+        if auto_task is not None:
+            auto_task.cancel()
         engine.dispose()
 
 

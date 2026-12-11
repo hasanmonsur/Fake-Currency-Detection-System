@@ -183,6 +183,7 @@ class DecisionRepository:
         result: str | None = None,
         profile_key: str | None = None,
         operator_id: str | None = None,
+        device_id: str | None = None,
         since: datetime | None = None,
         limit: int = 50,
         offset: int = 0,
@@ -194,9 +195,21 @@ class DecisionRepository:
             query = query.where(DecisionRecord.profile_key == profile_key)
         if operator_id:
             query = query.where(DecisionRecord.operator_id == operator_id)
+        if device_id:
+            query = query.where(DecisionRecord.device_id == device_id)
         if since:
             query = query.where(DecisionRecord.created_at >= since)
         return self.session.scalars(query.limit(limit).offset(offset)).all()
+
+    def by_image_sha(self, sha256: str, profile_key: str) -> DecisionRecord | None:
+        return self.session.scalar(
+            select(DecisionRecord)
+            .where(
+                DecisionRecord.image_sha256 == sha256,
+                DecisionRecord.profile_key == profile_key,
+            )
+            .order_by(DecisionRecord.created_at.desc())
+        )
 
     def counts_by_result(self, since: datetime | None = None) -> dict[str, int]:
         query = select(DecisionRecord.result, func.count(DecisionRecord.id)).group_by(
@@ -518,13 +531,9 @@ class LearningSampleRepository:
         return self.session.get(LearningSample, sample_id)
 
     def by_sha(self, sha256: str) -> LearningSample | None:
-        return self.session.scalar(
-            select(LearningSample).where(LearningSample.sha256 == sha256)
-        )
+        return self.session.scalar(select(LearningSample).where(LearningSample.sha256 == sha256))
 
-    def list(
-        self, *, profile_key: str | None = None, limit: int = 100
-    ) -> Sequence[LearningSample]:
+    def list(self, *, profile_key: str | None = None, limit: int = 100) -> Sequence[LearningSample]:
         query = select(LearningSample).order_by(LearningSample.created_at.desc())
         if profile_key:
             query = query.where(LearningSample.profile_key == profile_key)

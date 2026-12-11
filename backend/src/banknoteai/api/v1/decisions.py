@@ -63,6 +63,7 @@ def list_decisions(
     actor: Annotated[Any, Depends(require_permission("decision:read"))],
     result: str | None = Query(None),
     profile_key: str | None = Query(None),
+    device_id: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> DecisionListResponse:
@@ -70,6 +71,7 @@ def list_decisions(
         actor=actor,
         result=result,
         profile_key=profile_key,
+        device_id=device_id,
         limit=limit,
         offset=offset,
     )
