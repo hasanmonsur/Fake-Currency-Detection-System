@@ -149,6 +149,43 @@ else
         }
         </tbody></table>@if (!learningSamples.Any()) { <p class="empty">No teaching samples collected yet. Save your first labelled scan above.</p> }</div></div>
     }
+    else if (tab == "Auto Analysis")
+    {
+        <div class="panel"><h2>@L("Automatic analysis results")</h2><p>@L("Notes analyzed automatically from the watch folder, per device. Results update without manual uploads.")</p>
+        <div class="filter-row">
+            <div><label for="auto-device">@L("Device")</label>
+            <select id="auto-device" @bind="autoDeviceFilter" @bind:after="Refresh">
+                <option value="">@L("All devices")</option>
+                @foreach (var d in autoDevices) { <option value="@d["id"]">@d["name"] (@d["serial_number"])</option> }
+            </select></div>
+            <div><label for="auto-verdict">@L("Filter by verdict")</label>
+            <select id="auto-verdict" @bind="autoVerdictFilter" @bind:after="Refresh">
+                <option value="">@L("All verdicts")</option>
+                <option value="PASS">@L("VALID") (PASS)</option>
+                <option value="SUSPECT">@L("INVALID · SUSPECT") (SUSPECT)</option>
+                <option value="REVIEW">@L("NEEDS REVIEW") (REVIEW)</option>
+                <option value="RESCAN">@L("RETAKE IMAGE") (RESCAN)</option>
+                <option value="UNSUPPORTED">@L("UNSUPPORTED") (UNSUPPORTED)</option>
+                <option value="DEVICE_ERROR">@L("DEVICE ERROR") (DEVICE_ERROR)</option>
+            </select></div>
+            <div><label>@L("Auto-refresh")</label><br />
+            <label class="check-row"><input type="checkbox" checked="@autoRefresh" @onchange="ToggleAutoRefresh" /> @L("Every 15 seconds")</label></div>
+            <div><label>&nbsp;</label><br /><button disabled="@busy" @onclick="Refresh">@L("Refresh")</button></div>
+        </div>
+        <p class="hint">@L("Total"): @Rows.Count()
+        @foreach (var result in new[] { "PASS", "SUSPECT", "REVIEW", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
+        { <span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result): @CountVerdict(result)</span> }</p></div>
+        <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Verdict")</th><th>@L("Profile")</th><th>@L("Score")</th><th>@L("Created")</th></tr></thead><tbody>
+        @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><button class="quiet" @onclick="() => Inspect(row)">@Short(row["id"])</button></td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
+        </tbody></table>@if (!Rows.Any()) { <p class="empty">No automatic analyses for this device yet. Drop note images into the watch folder or wait for the next scan.</p> }</div>
+        @if (selected is not null)
+        {
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" />
+            <div class="panel"><h2>@L("Decision replay")</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
+            <button disabled="@busy" @onclick="Replay">@L("Replay decision")</button>
+            @if (replay is not null) { <p class="hint">Stored: @replay["stored_result"] · Replayed: @(replay["replayed_result"]?.ToString() ?? "—") · Matches: @(replay["matches"]?.ToString() ?? "—") — @replay["detail"]</p> }</div>
+        }
+    }
     else if (tab == "Decisions")
     {
         <div class="panel"><div class="filter-row"><div><label for="decision-filter">@L("Filter by verdict")</label>
@@ -332,6 +369,11 @@ else
     string? notice;
     string decisionFilter = "";
     string decisionProfileFilter = "";
+    string autoDeviceFilter = "";
+    string autoVerdictFilter = "";
+    bool autoRefresh;
+    CancellationTokenSource? autoCts;
+    List<JsonNode> autoDevices = [];
     string lang = "en";
     Dictionary<string, string> Bn = new()
     {
@@ -449,6 +491,21 @@ else
         ["Denomination suggestions (raw text is never rewritten):"] = "মূল্যমান পরামর্শ (মূল টেক্সট পরিবর্তন করা হয় না):",
         ["Denomination"] = "মূল্যমান",
         ["Learn"] = "শিখুন",
+        ["Auto Analysis"] = "স্বয়ংক্রিয় বিশ্লেষণ",
+        ["Automatic analysis results"] = "স্বয়ংক্রিয় বিশ্লেষণের ফলাফল",
+        ["Notes analyzed automatically from the watch folder, per device. Results update without manual uploads."] = "ওয়াচ ফোল্ডার থেকে স্বয়ংক্রিয়ভাবে বিশ্লেষিত নোটসমূহ, ডিভাইস অনুযায়ী। ম্যানুয়াল আপলোড ছাড়াই ফলাফল আপডেট হয়।",
+        ["Device"] = "ডিভাইস",
+        ["Auto-refresh"] = "স্বয়ংক্রিয় রিফ্রেশ",
+        ["Every 15 seconds"] = "প্রতি 15 সেকেন্ডে",
+        ["Total"] = "মোট",
+        ["VALID"] = "বৈধ",
+        ["INVALID · SUSPECT"] = "অবৈধ · সন্দেহজনক",
+        ["NEEDS REVIEW"] = "পর্যালোচনা আবশ্যক",
+        ["RETAKE IMAGE"] = "ছবি আবার তুলুন",
+        ["UNSUPPORTED"] = "অসমর্থিত",
+        ["DEVICE ERROR"] = "ডিভাইস ত্রুটি",
+        ["All verdicts"] = "সব রায়",
+        ["All devices"] = "সব ডিভাইস",
         ["Teach the model"] = "মডেলকে শেখান",
         ["Note image"] = "নোটের ছবি",
         ["Read text (OCR)"] = "টেক্সট পড়ুন (OCR)",
@@ -521,6 +578,7 @@ else
         new("OPERATIONS", [
             new("Overview", "dashboard:read", Svg("<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/>")),
             new("Analyze", "decision:create", Svg("<path d=\"M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16\"/>")),
+            new("Auto Analysis", "decision:read", Svg("<path d=\"M3 12h4l3 8 4-16 3 8h4\"/>")),
             new("Learn", "decision:create", Svg("<path d=\"M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z\"/><path d=\"M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z\"/>")),
             new("Decisions", "decision:read", Svg("<path d=\"M10 6h11M10 12h11M10 18h11\"/><path d=\"m3.5 6 1.2 1.2L7 4.9M3.5 12l1.2 1.2L7 10.9M3.5 18l1.2 1.2L7 16.9\"/>")),
         ]),
@@ -553,8 +611,8 @@ else
     async Task Run(Func<Task> action) { busy = true; error = null; notice = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
     async Task SignIn() => await Run(async () => { await Api.Login(username, password); password = ""; tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
     async Task TestingSignedIn() => await Run(async () => { tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
-    async Task SignOut() => await Run(async () => { await StopCamera(); await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); });
-    async Task Switch(string value) { await StopCamera(); tab = value; selected = replay = null; await Refresh(); }
+    async Task SignOut() => await Run(async () => { StopAutoRefresh(); await StopCamera(); await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); });
+    async Task Switch(string value) { if (value != "Auto Analysis") StopAutoRefresh(); await StopCamera(); tab = value; selected = replay = null; await Refresh(); }
     async Task Refresh() => await Run(Load);
     async Task Load() {
         data = null;
@@ -591,6 +649,8 @@ else
                 if (teachProfile.Length == 0) teachProfile = profiles.FirstOrDefault() ?? "";
             } catch { }
             await LoadLearnSamples();
+        } else if (tab == "Auto Analysis") {
+            await LoadAutoData();
         } else if (tab == "Decisions") {
             try {
                 var summaries = await Api.Get("api/v1/registry/profiles");
@@ -637,6 +697,58 @@ else
     {
         var agreement = line?["agreement"]?.GetValue<int>() ?? 1;
         return agreement > 1 ? $" ×{agreement}" : "";
+    }
+    async Task LoadAutoData()
+    {
+        try
+        {
+            var devices = await Api.Get("api/v1/devices/");
+            autoDevices = devices.AsArray().OfType<JsonNode>().ToList();
+            if (autoDeviceFilter.Length == 0)
+            {
+                var preferred = autoDevices.FirstOrDefault(d => d["serial_number"]?.ToString() == "AUTO-INGEST-01")
+                    ?? autoDevices.FirstOrDefault();
+                autoDeviceFilter = preferred?["id"]?.ToString() ?? "";
+            }
+        }
+        catch { autoDevices = []; }
+        var parts = new List<string> { "limit=200" };
+        if (autoDeviceFilter.Length > 0) parts.Add($"device_id={Uri.EscapeDataString(autoDeviceFilter)}");
+        if (autoVerdictFilter.Length > 0) parts.Add($"result={Uri.EscapeDataString(autoVerdictFilter)}");
+        data = await Api.Get("api/v1/decisions/?" + string.Join("&", parts));
+    }
+    int CountVerdict(string result) => Rows.Count(r => r["result"]?.ToString() == result);
+    void StopAutoRefresh()
+    {
+        autoRefresh = false;
+        autoCts?.Cancel();
+        autoCts?.Dispose();
+        autoCts = null;
+    }
+    async Task ToggleAutoRefresh(ChangeEventArgs e)
+    {
+        var on = e.Value is true;
+        StopAutoRefresh();
+        autoRefresh = on;
+        if (!on) return;
+        autoCts = new CancellationTokenSource();
+        var token = autoCts.Token;
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(token))
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        if (tab == "Auto Analysis") await LoadAutoData();
+                    });
+                }
+            }
+            catch (OperationCanceledException) { }
+        });
+        await Task.CompletedTask;
     }
     async Task LoadLearnSamples()
     {
