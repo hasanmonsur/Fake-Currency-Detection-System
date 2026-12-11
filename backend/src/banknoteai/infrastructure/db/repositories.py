@@ -282,6 +282,18 @@ class AuditRepository:
     def all_for_verification(self) -> Sequence[AuditEvent]:
         return self.session.scalars(select(AuditEvent).order_by(AuditEvent.seq)).all()
 
+    def count_recent(self, *, action: str, actor: str, since: datetime) -> int:
+        return int(
+            self.session.scalar(
+                select(func.count(AuditEvent.seq)).where(
+                    AuditEvent.action == action,
+                    AuditEvent.actor == actor,
+                    AuditEvent.occurred_at >= since,
+                )
+            )
+            or 0
+        )
+
 
 class ApprovalRepository:
     def __init__(self, session: Session) -> None:

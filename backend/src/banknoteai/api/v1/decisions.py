@@ -89,6 +89,78 @@ def dashboard(
     return DashboardResponse(**data)
 
 
+@router.get("/export.csv", summary="Export decisions as CSV (audited)")
+def export_decisions(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:read:all"))],
+    result: str | None = Query(None),
+    profile_key: str | None = Query(None),
+    limit: int = Query(1000, ge=1, le=10000),
+):
+    import csv
+    import io
+
+    from fastapi import Response
+
+    records = auth.list_decisions(actor=actor, result=result, profile_key=profile_key, limit=limit)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "id",
+            "created_at",
+            "profile_key",
+            "profile_version",
+            "result",
+            "evidence_score",
+            "policy_version",
+            "operator_id",
+            "device_id",
+            "session_id",
+            "reviewed_by",
+            "review_outcome",
+            "image_sha256",
+        ]
+    )
+    for record in records:
+        writer.writerow(
+            [
+                record.id,
+                record.created_at.isoformat() if record.created_at else "",
+                record.profile_key,
+                record.profile_version,
+                record.result,
+                record.evidence_score,
+                record.policy_version,
+                record.operator_id or "",
+                record.device_id or "",
+                record.session_id or "",
+                record.reviewed_by or "",
+                record.review_outcome or "",
+                record.image_sha256 or "",
+            ]
+        )
+    with auth.uow_factory() as uow:
+        uow.audit.append(
+            actor=actor.username,
+            actor_role=actor.role,
+            action="decisions.exported",
+            resource_type="decision_export",
+            resource_id=None,
+            payload={
+                "rows": len(records),
+                "result": result or "",
+                "profile_key": profile_key or "",
+            },
+        )
+        uow.commit()
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="decisions.csv"'},
+    )
+
+
 @router.get("/{decision_id}", response_model=DecisionResponse, summary="Get a decision by ID")
 def get_decision(
     auth: Annotated[AuthenticationService, Depends(authentication_service)],

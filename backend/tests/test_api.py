@@ -212,3 +212,60 @@ def test_dead_letter_listing_and_requeue(client):
 
     again = client.post(f"/api/v1/sync/dead-letter/{message_id}/requeue")
     assert again.status_code == 400, again.text
+
+
+def test_login_lockout_after_repeated_failures(client):
+    bootstrap(client)
+    for _ in range(5):
+        response = client.post(
+            "/api/v1/auth/login", json={"username": "admin", "password": "wrong-password-1"}
+        )
+        assert response.status_code == 401
+    # Even the correct password is refused while locked (no oracle about which check failed).
+    locked = client.post(
+        "/api/v1/auth/login", json={"username": "admin", "password": "test-password-123"}
+    )
+    assert locked.status_code == 401
+
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from banknoteai.infrastructure.db.models import AuditEvent
+
+    factory = client.app.state.session_factory
+    with factory() as session:
+        session.execute(
+            update(AuditEvent)
+            .where(AuditEvent.action == "auth.login_failed")
+            .values(occurred_at=datetime.now(UTC) - timedelta(minutes=16))
+        )
+        session.commit()
+    unlocked = client.post(
+        "/api/v1/auth/login", json={"username": "admin", "password": "test-password-123"}
+    )
+    assert unlocked.status_code == 200, unlocked.text
+
+
+def test_decisions_csv_export_is_audited(client):
+    assert client.get("/health").json()["database"] == "ok"
+    bootstrap(client)
+    client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+    created = client.post(
+        "/api/v1/decisions/analyze?profile_key=UNKNOWN",
+        files={"file": ("note.png", _solid_png(), "image/png")},
+    )
+    assert created.status_code == 201, created.text
+
+    exported = client.get("/api/v1/decisions/export.csv")
+    assert exported.status_code == 200, exported.text
+    assert exported.headers["content-type"].startswith("text/csv")
+    lines = exported.text.strip().splitlines()
+    assert lines[0].startswith("id,created_at,profile_key")
+    assert len(lines) == 2
+    assert "UNSUPPORTED" in lines[1]
+
+    filtered = client.get("/api/v1/decisions/export.csv?result=PASS")
+    assert len(filtered.text.strip().splitlines()) == 1  # header only
+
+    assert client.get("/api/v1/audit/verify").json()["ok"] is True

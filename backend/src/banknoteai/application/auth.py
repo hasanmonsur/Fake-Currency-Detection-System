@@ -32,9 +32,18 @@ def _utcnow() -> datetime:
 
 
 class AuthService:
-    def __init__(self, uow_factory: UowFactory, tokens: TokenIssuerPort) -> None:
+    def __init__(
+        self,
+        uow_factory: UowFactory,
+        tokens: TokenIssuerPort,
+        *,
+        lockout_threshold: int = 5,
+        lockout_window_seconds: int = 900,
+    ) -> None:
         self.uow_factory = uow_factory
         self.tokens = tokens
+        self.lockout_threshold = lockout_threshold
+        self.lockout_window_seconds = lockout_window_seconds
 
     # ------------------------------------------------------------------
     def bootstrap_user(self, *, username: str, email: str, password: str, role: ActorRole) -> User:
@@ -69,16 +78,30 @@ class AuthService:
 
     # ------------------------------------------------------------------
     def login(self, username: str, password: str, *, actor_ip: str | None = None) -> dict[str, Any]:
+        from datetime import timedelta
+
         with self.uow_factory() as uow:
             user = uow.users.by_username(username.strip().casefold())
-            if user is None or not user.active or not verify_password(password, user.password_hash):
+            identity = user.username if user is not None else username.strip().casefold()
+            failures = uow.audit.count_recent(
+                action="auth.login_failed",
+                actor=identity,
+                since=_utcnow() - timedelta(seconds=self.lockout_window_seconds),
+            )
+            locked = failures >= self.lockout_threshold
+            if (
+                locked
+                or user is None
+                or not user.active
+                or not verify_password(password, user.password_hash)
+            ):
                 uow.audit.append(
-                    actor=username or "unknown",
+                    actor=identity or "unknown",
                     actor_role="ANONYMOUS",
                     action="auth.login_failed",
                     resource_type="user",
-                    resource_id=None,
-                    payload={"ip": actor_ip or ""},
+                    resource_id=user.id if user is not None else None,
+                    payload={"ip": actor_ip or "", "locked_out": locked},
                 )
                 uow.commit()
                 raise AuthenticationFailedError("invalid credentials")

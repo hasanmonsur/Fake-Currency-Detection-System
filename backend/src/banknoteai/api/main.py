@@ -79,12 +79,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health", tags=["operations"])
     def health():
-        return {
-            "status": "ok",
-            "version": app.version,
-            "assurance_level": "SCREENING_ONLY",
-            "commercial_authentication_enabled": False,
-        }
+        from sqlalchemy import text
+
+        database_ok = True
+        factory = getattr(app.state, "session_factory", None)
+        if factory is not None:
+            try:
+                with factory() as session:
+                    session.execute(text("SELECT 1"))
+            except Exception:  # noqa: BLE001 - health must report, not crash
+                database_ok = False
+        return JSONResponse(
+            status_code=200 if database_ok else 503,
+            content={
+                "status": "ok" if database_ok else "degraded",
+                "version": app.version,
+                "database": "ok" if database_ok else "error",
+                "assurance_level": "SCREENING_ONLY",
+                "commercial_authentication_enabled": False,
+            },
+        )
 
     # ------------------------------------------------------------------
     # Middleware
