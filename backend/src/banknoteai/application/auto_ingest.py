@@ -22,9 +22,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ..domain.errors import PolicyViolation
 from ..infrastructure.security.crypto import sha256_hex
+from ..vision.ocr import run_ocr
 from .auth import DeviceService
 from .authentication import AuthenticationService
+from .learning import LearningService
 from .ports import UnitOfWork
 
 logger = logging.getLogger(__name__)
@@ -196,3 +199,102 @@ class AutoIngestService:
                 await asyncio.wait_for(stop_event.wait(), timeout=self.interval_seconds)
             except TimeoutError:
                 pass
+
+
+class OcrBackfillService:
+    """Cron job: OCR every analyzed decision image once, queue it for teaching.
+
+    For each recent decision whose image has no learning sample yet, run the
+    full OCR pipeline and create an UNKNOWN-labelled sample (serial/digit
+    core pre-filled from OCR candidates). Humans confirm/correct labels in
+    the Learn page — the cron job never asserts authenticity.
+    """
+
+    def __init__(
+        self,
+        uow_factory: UowFactory,
+        authentication: AuthenticationService,
+        learning: LearningService,
+        *,
+        username: str = "admin",
+        batch_size: int = 5,
+    ) -> None:
+        self.uow_factory = uow_factory
+        self.authentication = authentication
+        self.learning = learning
+        self.username = username
+        self.batch_size = batch_size
+
+    def _operator(self):
+        with self.uow_factory() as uow:
+            user = uow.users.by_username(self.username.strip().casefold())
+            uow.commit()
+            return user
+
+    def run_once(self) -> dict[str, Any]:
+        from .authentication import _sniff_content_type
+
+        summary: dict[str, Any] = {"checked": 0, "created": 0, "skipped": 0, "errors": 0}
+        operator = self._operator()
+        if operator is None:
+            summary["error"] = f"service operator {self.username!r} not found"
+            return summary
+
+        with self.uow_factory() as uow:
+            candidates = [
+                row
+                for row in uow.decisions.list(limit=200)
+                if row.image_sha256 and uow.learning.by_sha(row.image_sha256) is None
+            ][: self.batch_size]
+            candidate_ids = [row.id for row in candidates]
+            uow.commit()
+
+        for decision_id in candidate_ids:
+            summary["checked"] += 1
+            try:
+                data, content_type = self.authentication.get_decision_image(decision_id, operator)
+                image = _decode_image_bytes(data)
+                ocr_result = (
+                    run_ocr(image) if (self.learning.enable_ocr and image is not None) else None
+                )
+                serial = ""
+                if ocr_result and ocr_result.get("serial_candidates"):
+                    serial = ocr_result["serial_candidates"][0]
+                self.learning.create_sample(
+                    actor=operator,
+                    image_bytes=data,
+                    content_type=content_type
+                    if content_type.startswith("image/")
+                    else _sniff_content_type(data),
+                    profile_key=next(
+                        (r.profile_key for r in [self._decision(decision_id)] if r is not None),
+                        "UNKNOWN",
+                    ),
+                    authenticity="unknown",
+                    side="front",
+                    physical_note_id="",
+                    serial=serial,
+                    note=f"auto-read cron enrichment from decision {decision_id}",
+                    ocr_result=ocr_result,
+                )
+                summary["created"] += 1
+            except PolicyViolation:
+                summary["skipped"] += 1
+            except Exception:  # noqa: BLE001 - one bad image must not stop the batch
+                summary["errors"] += 1
+                logger.exception("ocr-backfill failed for decision %s", decision_id)
+        return summary
+
+    def _decision(self, decision_id: str):
+        with self.uow_factory() as uow:
+            row = uow.decisions.get(decision_id)
+            uow.commit()
+            return row
+
+
+def _decode_image_bytes(data: bytes):
+    import cv2
+    import numpy as np
+
+    buffer = np.frombuffer(data, dtype=np.uint8)
+    return cv2.imdecode(buffer, cv2.IMREAD_COLOR)

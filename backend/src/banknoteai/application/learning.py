@@ -92,6 +92,7 @@ class LearningService:
         physical_note_id: str = "",
         serial: str = "",
         note: str = "",
+        ocr_result: dict[str, Any] | None = None,
     ) -> LearningSample:
         if not image_bytes or len(image_bytes) > self.max_upload_bytes:
             raise PolicyViolation("image size outside permitted range")
@@ -106,7 +107,9 @@ class LearningService:
             raise PolicyViolation("side must be 'front' or 'back'")
 
         image = _decode(image_bytes)
-        ocr = run_ocr(image) if self.enable_ocr else None
+        ocr = (
+            ocr_result if ocr_result is not None else (run_ocr(image) if self.enable_ocr else None)
+        )
         serial_value = serial.strip() or None
         if serial_value is None and ocr is not None and ocr["serial_candidates"]:
             serial_value = ocr["serial_candidates"][0]

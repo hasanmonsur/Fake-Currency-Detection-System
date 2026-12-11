@@ -26,6 +26,7 @@ from ..infrastructure.db.session import (
     create_session_factory,
     init_schema,
 )
+from ..infrastructure.db.uow import SqlUnitOfWork
 from ..infrastructure.registry_provider import seed_profiles
 from .v1 import approvals as v1_approvals
 from .v1 import audit as v1_audit
@@ -38,6 +39,7 @@ from .v1 import models as v1_models
 from .v1 import registry as v1_registry
 from .v1 import review as v1_review
 from .v1 import sync as v1_sync
+from .v1 import system as v1_system
 from .v1 import users as v1_users
 
 
@@ -56,32 +58,38 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     auto_task = None
     auto_stop = None
+    cron_jobs: list = []
+    uow_factory = lambda: SqlUnitOfWork(app.state.session_factory)  # noqa: E731
     if settings.auto_ingest_enabled and settings.watch_dir:
-        import asyncio
-
         from ..application.authentication import AuthenticationService
-        from ..application.auto_ingest import AutoIngestService, build_auto_pipeline
+        from ..application.auto_ingest import (
+            AutoIngestService,
+            OcrBackfillService,
+            build_auto_pipeline,
+        )
+        from ..application.cron import CronJob
+        from ..application.learning import LearningService
         from ..domain.decision import DecisionEngine
-        from ..infrastructure.db.uow import SqlUnitOfWork
         from ..infrastructure.registry_provider import DbProfileProvider
         from ..infrastructure.security.crypto import AesGcmCipher
         from ..infrastructure.storage.evidence import EncryptedEvidenceStore
 
         factory = app.state.session_factory
+        store = EncryptedEvidenceStore(
+            settings.evidence_dir, AesGcmCipher(settings.evidence_encryption_key)
+        )
         authentication = AuthenticationService(
-            uow_factory=lambda: SqlUnitOfWork(factory),
+            uow_factory=uow_factory,
             profiles=DbProfileProvider(factory, settings.registry_dir),
             pipeline=build_auto_pipeline(factory, settings),
-            evidence_store=EncryptedEvidenceStore(
-                settings.evidence_dir, AesGcmCipher(settings.evidence_encryption_key)
-            ),
+            evidence_store=store,
             min_confidence=settings.decision_min_confidence,
             engine=DecisionEngine(),
             max_upload_bytes=settings.max_upload_bytes,
             allowed_image_types=settings.allowed_image_types,
         )
         ingest = AutoIngestService(
-            uow_factory=lambda: SqlUnitOfWork(factory),
+            uow_factory=uow_factory,
             authentication=authentication,
             watch_dir=settings.watch_dir,
             profile_key=settings.auto_profile_key,
@@ -89,9 +97,50 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             username=settings.auto_user_username,
             interval_seconds=settings.auto_ingest_interval_seconds,
         )
+        cron_jobs.append(
+            CronJob("folder-ingest", settings.auto_ingest_interval_seconds, ingest.scan_once)
+        )
+        if settings.ocr_backfill_enabled:
+            backfill = OcrBackfillService(
+                uow_factory,
+                authentication,
+                LearningService(
+                    uow_factory,
+                    evidence_store=store,
+                    enable_ocr=settings.enable_ocr,
+                    max_upload_bytes=settings.max_upload_bytes,
+                    allowed_image_types=settings.allowed_image_types,
+                    export_root=settings.dataset_export_dir,
+                ),
+                username=settings.auto_user_username,
+                batch_size=settings.ocr_backfill_batch,
+            )
+            cron_jobs.append(
+                CronJob("ocr-backfill", settings.ocr_backfill_interval_seconds, backfill.run_once)
+            )
+    if settings.sync_enabled and settings.central_api_url:
+        from ..application.cron import CronJob
+        from ..application.sync import HttpSyncTransport, SyncService
+
+        sync_service = SyncService(uow_factory=uow_factory, max_attempts=settings.sync_max_attempts)
+        transport = HttpSyncTransport(settings.central_api_url, token=settings.central_api_token)
+        cron_jobs.append(
+            CronJob(
+                "sync-flush",
+                300,
+                lambda: sync_service.flush(transport, batch_size=settings.sync_batch_size),
+            )
+        )
+    if cron_jobs:
+        import asyncio
+
+        from ..application.cron import CronScheduler
+
+        scheduler = CronScheduler(cron_jobs)
+        app.state.cron_scheduler = scheduler
         auto_stop = asyncio.Event()
         app.state.auto_ingest_stop = auto_stop
-        auto_task = asyncio.create_task(ingest.run_loop(auto_stop))
+        auto_task = asyncio.create_task(scheduler.run_loop(auto_stop))
     try:
         yield
     finally:
@@ -214,6 +263,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(v1_users.router, prefix="/api/v1/users", tags=["users"])
     app.include_router(v1_captures.router, prefix="/api/v1/captures", tags=["captures"])
     app.include_router(v1_learning.router, prefix="/api/v1", tags=["learning", "ocr"])
+    app.include_router(v1_system.router, prefix="/api/v1/system", tags=["system"])
 
     # ------------------------------------------------------------------
     # Custom OpenAPI schema with bearer auth

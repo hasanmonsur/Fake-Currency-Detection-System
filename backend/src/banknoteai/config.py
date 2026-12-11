@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     auto_profile_key: str = "INR:500:2016"
     auto_device_serial: str = "AUTO-INGEST-01"
     auto_user_username: str = "admin"
+    ocr_backfill_enabled: bool = True
+    ocr_backfill_interval_seconds: int = 300
+    ocr_backfill_batch: int = 5
 
     @field_validator("env")
     @classmethod
@@ -122,6 +125,10 @@ class Settings(BaseSettings):
             raise ValueError("watch_dir is required when auto-ingest is enabled")
         if self.auto_ingest_interval_seconds < 5:
             raise ValueError("auto_ingest_interval_seconds must be at least 5")
+        if self.ocr_backfill_interval_seconds < 30:
+            raise ValueError("ocr_backfill_interval_seconds must be at least 30")
+        if not 1 <= self.ocr_backfill_batch <= 50:
+            raise ValueError("ocr_backfill_batch must be within [1, 50]")
         if self.require_mtls and not all((self.tls_certfile, self.tls_keyfile, self.tls_ca_certs)):
             raise ValueError("mTLS requires server certificate, key and client CA paths")
         return self

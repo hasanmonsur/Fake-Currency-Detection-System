@@ -102,3 +102,109 @@ def test_scan_once_reports_missing_service_user(ingest_setup):
     summary = service.scan_once()
     assert summary["processed"] == 0
     assert "not found" in summary["error"]
+
+
+def test_cron_scheduler_due_failure_and_run_now():
+    from datetime import UTC, datetime, timedelta
+
+    from banknoteai.application.cron import CronJob, CronScheduler
+
+    calls = {"ok": 0}
+
+    def ok_job():
+        calls["ok"] += 1
+        return {"done": calls["ok"]}
+
+    def bad_job():
+        raise RuntimeError("boom")
+
+    scheduler = CronScheduler(
+        [
+            CronJob("ok-job", 60, ok_job),
+            CronJob("bad-job", 60, bad_job),
+        ]
+    )
+    now = datetime.now(UTC)
+    assert scheduler.run_due(now) == ["ok-job", "bad-job"]  # order by registration
+    assert calls["ok"] == 1
+    status = {j["name"]: j for j in scheduler.status()}
+    assert status["ok-job"]["last_result"] == {"done": 1}
+    assert status["bad-job"]["last_error"] == "RuntimeError: boom"
+    assert status["ok-job"]["next_run_at"] is not None
+    # Not due again until the interval passes.
+    assert scheduler.run_due(now + timedelta(seconds=30)) == []
+    ran = scheduler.run_due(now + timedelta(seconds=61))
+    assert "ok-job" in ran and calls["ok"] == 2
+    assert scheduler.run_now("ok-job")["runs"] == 3
+    with pytest.raises(KeyError):
+        scheduler.run_now("missing-job")
+
+
+def test_ocr_backfill_creates_teaching_samples_once(ingest_setup, tmp_path):
+    from banknoteai.application.auto_ingest import OcrBackfillService
+    from banknoteai.application.learning import LearningService
+
+    service, factory = ingest_setup
+    service.scan_once()  # creates decisions with retained images
+
+    learning = LearningService(
+        uow_factory=lambda: SqlUnitOfWork(factory),
+        evidence_store=EncryptedEvidenceStore(
+            tmp_path / "evidence",
+            AesGcmCipher("test-evidence-key-for-auto-ingest-0123456789"),
+        ),
+        enable_ocr=False,
+    )
+    backfill = OcrBackfillService(
+        lambda: SqlUnitOfWork(factory),
+        service.authentication,
+        learning,
+        username="admin",
+        batch_size=5,
+    )
+    first = backfill.run_once()
+    assert first["created"] == 2 and first["errors"] == 0
+    second = backfill.run_once()
+    assert second["created"] == 0 and second["checked"] == 0
+
+    samples = learning.list_samples(profile_key="INR:500:2016")
+    assert len(samples) == 2
+    assert all(s.authenticity == "unknown" for s in samples)
+    assert all(s.note and "auto-read cron" in s.note for s in samples)
+
+
+def test_system_jobs_endpoint_lists_and_runs_jobs(tmp_path):
+    from fastapi.testclient import TestClient
+    from test_api import bootstrap, login
+
+    from banknoteai.api.main import create_app
+    from banknoteai.config import Settings
+
+    watch = tmp_path / "watch"
+    watch.mkdir()
+    settings = Settings(
+        _env_file=None,
+        env="test",
+        database_url=f"sqlite:///{tmp_path / 'sys.db'}",
+        evidence_dir=tmp_path / "evidence",
+        models_dir=tmp_path / "models",
+        enable_ocr=False,
+        jwt_secret="test-secret-for-system-jobs-0123456789",
+        evidence_encryption_key="test-evidence-key-for-system-0123456789",
+        auto_ingest_enabled=True,
+        auto_ingest_interval_seconds=3600,
+        ocr_backfill_interval_seconds=3600,
+        watch_dir=watch,
+        auto_user_username="admin",
+    )
+    with TestClient(create_app(settings)) as client:
+        bootstrap(client)
+        client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+        jobs = client.get("/api/v1/system/jobs")
+        assert jobs.status_code == 200, jobs.text
+        names = {j["name"] for j in jobs.json()}
+        assert {"folder-ingest", "ocr-backfill"} <= names
+        ran = client.post("/api/v1/system/jobs/ocr-backfill/run")
+        assert ran.status_code == 200, ran.text
+        assert ran.json()["last_result"]["checked"] == 0
+        assert client.post("/api/v1/system/jobs/nope/run").status_code == 404
