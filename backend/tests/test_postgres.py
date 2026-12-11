@@ -49,7 +49,7 @@ def test_postgresql_login_audit_and_sync_round_trip(postgres_client):
     pair = login(client)
     client.headers["Authorization"] = "Bearer " + pair["access_token"]
     assert client.get("/api/v1/auth/me").json()["role"] == "ADMIN"
-    assert len(client.get("/api/v1/registry/profiles").json()) == 10
+    assert len(client.get("/api/v1/registry/profiles").json()) == 11
     assert client.get("/api/v1/decisions/dashboard").status_code == 200
     received = client.post(
         "/api/v1/sync/events",

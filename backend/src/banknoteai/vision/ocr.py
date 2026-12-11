@@ -37,7 +37,7 @@ _SERIAL_PATTERN = re.compile(r"(?:[A-Z]{1,3}|[\u0980-\u09ff]{1,3})\d{5,}|\d{5,}"
 _EASYOCR_READER = None
 _EASYOCR_FAILED = False
 
-BDT_DENOMINATIONS = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)
+BDT_DENOMINATIONS = (1, 2, 5, 10, 20, 50, 60, 100, 200, 500, 1000)  # 60 = 2012 commemorative
 
 
 def normalize_digits(text: str) -> str:

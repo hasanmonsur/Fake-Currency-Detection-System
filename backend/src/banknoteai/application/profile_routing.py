@@ -164,36 +164,44 @@ def detect_currency_hints(ocr_result: dict[str, Any] | None) -> CurrencyHints:
         confidence = round(ranked[0][1] / (ranked[0][1] + other), 3) if other else 1.0
         signal_labels.append(f"currency:{currency}")
 
-    votes: Counter[int] = Counter()
+    # Strong evidence: denomination words and same-line currency adjacency.
+    # Weak evidence: bare numeral tokens and OCR-engine suggestions. Weak
+    # votes may only decide denominations >= 10: a stray single-digit token
+    # (e.g. "2" inside garbled OCR) must never outvote real evidence and
+    # route a note to BDT:1/2/5 (regression: the 60-taka commemorative note
+    # was routed to BDT:2 by a junk "2" suggestion).
+    strong: Counter[int] = Counter()
+    weak: Counter[int] = Counter()
     for match in _BENGALI_WORD_RE.finditer(text):
-        votes[_BENGALI_DENOMINATION_WORDS[match.group(0)]] += 2
+        strong[_BENGALI_DENOMINATION_WORDS[match.group(0)]] += 2
     for match in _ENGLISH_WORD_RE.finditer(text):
-        votes[_ENGLISH_DENOMINATION_WORDS[match.group(0)]] += 1
+        strong[_ENGLISH_DENOMINATION_WORDS[match.group(0)]] += 1
     for match in _DIGIT_NEAR_CURRENCY_RE.finditer(text):
         value = int(match.group(1))
         if value in _PLAUSIBLE_ALL:
-            votes[value] += 2
+            strong[value] += 2
     for match in _CURRENCY_DIGIT_RE.finditer(text):
         value = int(match.group(1))
         if value in _PLAUSIBLE_ALL:
-            votes[value] += 2
+            strong[value] += 2
     # Denomination numerals are printed repeatedly (corners + centre), so
     # plausible digit tokens vote by frequency (capped) even without words.
     token_counts = Counter(int(token) for token in re.findall(r"\d+", text))
     for value, count in token_counts.items():
         if value in _PLAUSIBLE_ALL:
-            votes[value] += min(count, 3)
+            weak[value] += min(count, 3)
     for suggestion in ocr_result.get("denominations") or []:
         if not isinstance(suggestion, dict):
             continue
         value = suggestion.get("suggested")
         if isinstance(value, int) and value in BDT_DENOMINATIONS:
-            votes[value] += 2 if suggestion.get("exact") else 1
+            weak[value] += 2 if suggestion.get("exact") else 1
 
+    pool = strong if strong else {k: v for k, v in weak.items() if k >= 10}
     denomination: int | None = None
-    if votes:
-        top = max(votes.values())
-        winners = [value for value, count in votes.items() if count == top]
+    if pool:
+        top = max(pool.values())
+        winners = [value for value, count in pool.items() if count == top]
         if len(winners) == 1:
             candidate = winners[0]
             plausible = (

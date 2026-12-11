@@ -206,6 +206,48 @@ def test_decision_context_routing_round_trip():
     assert DecisionContext.from_dict({}).routing == {}  # legacy rows replay fine
 
 
+def test_stray_single_digit_suggestion_cannot_route_to_small_denomination():
+    # Regression (60-taka commemorative): garbled OCR produced an exact "2"
+    # suggestion from a stray digit; weak evidence must not route to BDT:2
+    # when the real denomination evidence (60) is present.
+    profiles = [
+        FakeProfile("BDT:2:2023", "BDT", 2, "0.1.0"),
+        FakeProfile("BDT:60:2012", "BDT", 60, "0.1.0"),
+    ]
+    ocr = {
+        "text": "commemorative note bangladesh bank 60 2012",
+        "denominations": [
+            {"raw": "2", "suggested": 2, "exact": True},
+            {"raw": "60", "suggested": 60, "exact": True},
+        ],
+    }
+    decision = route_profile(ocr, profiles, "BDT:60:2012")
+    assert decision.detected_denomination == 60
+    assert decision.profile_key == "BDT:60:2012"
+    assert decision.basis == "exact"
+
+
+def test_small_denomination_needs_phrase_evidence():
+    # A genuine small denomination printed as a phrase ("2 টাকা") is strong
+    # same-line evidence and still routes exactly.
+    profiles = [
+        FakeProfile("BDT:2:2023", "BDT", 2, "0.1.0"),
+        FakeProfile("BDT:100:2023", "BDT", 100, "0.1.0"),
+    ]
+    decision = route_profile({"text": "2 টাকা"}, profiles, "BDT:100:2023")
+    assert decision.detected_denomination == 2
+    assert decision.profile_key == "BDT:2:2023"
+    assert decision.basis == "exact"
+
+
+def test_strong_word_vote_beats_weak_token_junk():
+    # Junk numeral tokens on following lines are weak evidence only; the
+    # denomination word on the টাকা line is strong and must win.
+    decision = route("পাঁচশত টাকা\n100\n100\n100")
+    assert decision.detected_denomination == 500
+    assert decision.profile_key == "BDT:500:2023"
+
+
 def test_seed_profiles_inserts_only_missing(tmp_path):
     from sqlalchemy import delete
 
@@ -231,7 +273,7 @@ def test_seed_profiles_inserts_only_missing(tmp_path):
     factory = create_session_factory(create_engine_from_settings(settings))
     init_schema(create_engine_from_settings(settings))
 
-    assert seed_profiles(factory, settings.registry_dir) == 10
+    assert seed_profiles(factory, settings.registry_dir) == 11
     assert seed_profiles(factory, settings.registry_dir) == 0  # idempotent
 
     with factory() as session:
@@ -249,6 +291,7 @@ def test_seed_profiles_inserts_only_missing(tmp_path):
         "BDT:10:2023",
         "BDT:20:2023",
         "BDT:50:2023",
+        "BDT:60:2012",
         "BDT:100:2023",
         "BDT:200:2023",
         "BDT:500:2023",
