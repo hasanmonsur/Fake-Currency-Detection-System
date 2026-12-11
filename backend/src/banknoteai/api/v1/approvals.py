@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..deps import ApprovalService, approval_service, require_role
+from ..deps import ApprovalService, approval_service, require_permission
 from .schemas import ApprovalDecideRequest, ApprovalRequestResponse
 
 router = APIRouter()
@@ -19,7 +19,7 @@ def response(row):
 @router.get("/", response_model=list[ApprovalRequestResponse])
 def list_approvals(
     service: Annotated[ApprovalService, Depends(approval_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN", "AUDITOR")))],
+    actor: Annotated[Any, Depends(require_permission("approval:read"))],
 ):
     return [response(row) for row in service.list_all(actor)]
 
@@ -29,7 +29,7 @@ def decide(
     approval_id: str,
     payload: ApprovalDecideRequest,
     service: Annotated[ApprovalService, Depends(approval_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN",)))],
+    actor: Annotated[Any, Depends(require_permission("registry:approve"))],
 ):
     try:
         return response(

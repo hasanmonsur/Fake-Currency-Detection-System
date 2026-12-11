@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from ..deps import ReviewService, require_role, review_service
+from ..deps import ReviewService, require_permission, review_service
 from .schemas import DecisionResponse, ReviewDecisionRequest
 
 router = APIRouter()
@@ -21,7 +21,7 @@ def review_decision(
     decision_id: str,
     payload: ReviewDecisionRequest,
     review: Annotated[ReviewService, Depends(review_service)],
-    actor: Annotated[Any, Depends(require_role(("SUPERVISOR", "ADMIN")))] = None,
+    actor: Annotated[Any, Depends(require_permission("decision:review"))] = None,
 ) -> DecisionResponse:
     try:
         record = review.review(

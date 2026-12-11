@@ -75,6 +75,7 @@ def test_signed_model_registration_requires_distinct_checker(client):
             "username": "checker",
             "email": "checker@example.test",
             "password": "checker-password-123",
+            "must_change_password": False,
             "role": "ADMIN",
         },
     ).raise_for_status()

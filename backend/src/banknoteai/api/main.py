@@ -17,7 +17,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from ..application.users import UserConflictError, UserNotFoundError
 from ..config import Settings, get_settings
+from ..domain.errors import AuthenticationFailedError, NotAuthorizedError, PolicyViolation
 from ..infrastructure.db.session import (
     create_engine_from_settings,
     create_session_factory,
@@ -94,6 +96,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------------
     # Exception handlers
     # ------------------------------------------------------------------
+    @app.exception_handler(PolicyViolation)
+    async def policy_exception_handler(request, exc):
+        code = (
+            409
+            if isinstance(exc, UserConflictError)
+            else 404
+            if isinstance(exc, UserNotFoundError)
+            else 400
+        )
+        return JSONResponse(status_code=code, content={"error": str(exc), "status_code": code})
+
+    @app.exception_handler(NotAuthorizedError)
+    async def permission_exception_handler(request, exc):
+        return JSONResponse(
+            status_code=403, content={"error": "permission denied", "status_code": 403}
+        )
+
+    @app.exception_handler(AuthenticationFailedError)
+    async def authentication_exception_handler(request, exc):
+        return JSONResponse(status_code=401, content={"error": str(exc), "status_code": 401})
+
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(request, exc):
         return JSONResponse(

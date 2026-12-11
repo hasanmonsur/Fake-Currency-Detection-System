@@ -1,0 +1,21 @@
+@using System.Text.Json.Nodes
+
+<table class="detail-table"><thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead><tbody>
+@foreach (var row in Flatten(Data)) { <tr><th scope="row">@row.Key</th><td>@row.Value</td></tr> }
+</tbody></table>
+
+@code {
+    [Parameter] public JsonNode? Data { get; set; }
+    IEnumerable<(string Key, string Value)> Flatten(JsonNode? node, string prefix = "")
+    {
+        if (node is JsonObject obj) {
+            foreach (var pair in obj) {
+                var name = prefix.Length == 0 ? pair.Key.Replace('_', ' ') : prefix + " / " + pair.Key.Replace('_', ' ');
+                if (pair.Value is JsonObject) { foreach (var child in Flatten(pair.Value, name)) yield return child; }
+                else if (pair.Value is JsonArray array) yield return (name, string.Join(", ", array.Select(Plain)));
+                else yield return (name, Plain(pair.Value));
+            }
+        }
+    }
+    string Plain(JsonNode? node) => node is null ? "—" : node is JsonObject obj ? string.Join("; ", Flatten(obj).Select(p => $"{p.Key}: {p.Value}")) : node is JsonArray a ? string.Join(", ", a.Select(Plain)) : node.ToString();
+}

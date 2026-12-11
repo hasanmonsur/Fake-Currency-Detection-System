@@ -169,7 +169,7 @@ class PasswordHasherPort(Protocol):
 
 class TokenIssuerPort(Protocol):
     def issue_pair(
-        self, *, user_id: str, username: str, role: str
+        self, *, user_id: str, username: str, role: str, auth_version: int = 0
     ) -> tuple[Any, str, str, datetime]: ...
     def issue_access(
         self,

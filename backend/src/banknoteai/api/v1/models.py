@@ -10,9 +10,8 @@ from ..deps import (
     ApprovalService,
     ModelService,
     approval_service,
-    get_current_user,
     model_service,
-    require_role,
+    require_permission,
 )
 from .schemas import ModelVersionResponse
 
@@ -30,7 +29,7 @@ def register_model(
     artifact: UploadFile = File(...),
     signature: str = "",
     model: Annotated[ModelService, Depends(model_service)] = None,
-    actor: Annotated[Any, Depends(require_role(("ADMIN",)))] = None,
+    actor: Annotated[Any, Depends(require_permission("model:write"))] = None,
 ) -> ModelVersionResponse:
     manifest_bytes = manifest.file.read(1024 * 1024 + 1)
     artifact_bytes = artifact.file.read(256 * 1024 * 1024 + 1)
@@ -57,7 +56,7 @@ def register_model(
 def activate_model(
     model_id: str,
     approvals: Annotated[ApprovalService, Depends(approval_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN",)))] = None,
+    actor: Annotated[Any, Depends(require_permission("model:activate"))] = None,
 ) -> ModelVersionResponse:
     with approvals.uow_factory() as uow:
         pending = [
@@ -81,7 +80,7 @@ def activate_model(
 def rollback_model(
     kind: str,
     model: Annotated[ModelService, Depends(model_service)] = None,
-    actor: Annotated[Any, Depends(require_role(("ADMIN",)))] = None,
+    actor: Annotated[Any, Depends(require_permission("model:activate"))] = None,
 ) -> ModelVersionResponse:
     try:
         previous = model.rollback(kind=kind, actor=actor)
@@ -93,7 +92,7 @@ def rollback_model(
 @router.get("/", response_model=list[ModelVersionResponse], summary="List model versions")
 def list_models(
     model: Annotated[ModelService, Depends(model_service)] = None,
-    actor: Annotated[Any, Depends(get_current_user)] = None,
+    actor: Annotated[Any, Depends(require_permission("model:read"))] = None,
     kind: str | None = Query(None),
 ) -> list[ModelVersionResponse]:
     items = model.list(kind=kind)
@@ -108,7 +107,7 @@ def list_models(
 def active_model(
     kind: str,
     model: Annotated[ModelService, Depends(model_service)] = None,
-    actor: Annotated[Any, Depends(get_current_user)] = None,
+    actor: Annotated[Any, Depends(require_permission("model:read"))] = None,
 ) -> ModelVersionResponse | None:
     mv = model.active(kind=kind)
     return _to_response(mv) if mv else None

@@ -38,6 +38,7 @@ class AuthService:
 
     # ------------------------------------------------------------------
     def bootstrap_user(self, *, username: str, email: str, password: str, role: ActorRole) -> User:
+        username, email = username.strip().casefold(), email.strip().casefold()
         with self.uow_factory() as uow:
             if uow.users.list():
                 raise PolicyViolation("bootstrap is disabled after the first user is created")
@@ -69,7 +70,7 @@ class AuthService:
     # ------------------------------------------------------------------
     def login(self, username: str, password: str, *, actor_ip: str | None = None) -> dict[str, Any]:
         with self.uow_factory() as uow:
-            user = uow.users.by_username(username)
+            user = uow.users.by_username(username.strip().casefold())
             if user is None or not user.active or not verify_password(password, user.password_hash):
                 uow.audit.append(
                     actor=username or "unknown",
@@ -83,7 +84,10 @@ class AuthService:
                 raise AuthenticationFailedError("invalid credentials")
 
             pair, jti, refresh_token, expires_at = self.tokens.issue_pair(
-                user_id=user.id, username=user.username, role=user.role
+                user_id=user.id,
+                username=user.username,
+                role=user.role,
+                auth_version=user.auth_version,
             )
             uow.tokens.add(
                 RefreshToken(
@@ -109,6 +113,7 @@ class AuthService:
                     "username": user.username,
                     "role": user.role,
                     "permissions": sorted(str(p) for p in permissions_for(user.role)),
+                    "must_change_password": user.must_change_password,
                 },
             }
 
@@ -128,10 +133,15 @@ class AuthService:
             user = uow.users.get(claims["sub"])
             if user is None or not user.active:
                 raise AuthenticationFailedError("user is no longer active")
+            if claims.get("ver", 0) != user.auth_version:
+                raise AuthenticationFailedError("session has been revoked")
 
             uow.tokens.revoke(stored)
             pair, jti, new_refresh, new_expiry = self.tokens.issue_pair(
-                user_id=user.id, username=user.username, role=user.role
+                user_id=user.id,
+                username=user.username,
+                role=user.role,
+                auth_version=user.auth_version,
             )
             uow.tokens.add(
                 RefreshToken(
@@ -156,6 +166,7 @@ class AuthService:
                     "username": user.username,
                     "role": user.role,
                     "permissions": sorted(str(p) for p in permissions_for(user.role)),
+                    "must_change_password": user.must_change_password,
                 },
             }
 

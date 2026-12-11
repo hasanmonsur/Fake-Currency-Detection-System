@@ -11,8 +11,7 @@ from ..deps import (
     acquisition_service,
     authentication_service,
     device_service,
-    get_current_user,
-    require_role,
+    require_permission,
 )
 from .decisions import _to_response
 from .schemas import DecisionResponse
@@ -30,7 +29,7 @@ def start(
     payload: StartCapture,
     acquisition: Annotated[AcquisitionService, Depends(acquisition_service)],
     devices: Annotated[Any, Depends(device_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN", "OPERATOR", "SUPERVISOR", "SERVICE")))],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
     x_device_key: Annotated[str, Header()],
 ):
     try:
@@ -48,7 +47,7 @@ def frame(
     session_id: str,
     channel: CaptureChannel,
     acquisition: Annotated[AcquisitionService, Depends(acquisition_service)],
-    actor: Annotated[Any, Depends(get_current_user)],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
     file: UploadFile = File(...),
 ):
     data = file.file.read(acquisition.max_upload_bytes + 1)
@@ -67,7 +66,7 @@ def frame(
 def complete(
     session_id: str,
     acquisition: Annotated[AcquisitionService, Depends(acquisition_service)],
-    actor: Annotated[Any, Depends(get_current_user)],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
 ):
     try:
         row = acquisition.complete(session_id=session_id, operator=actor)
@@ -80,7 +79,7 @@ def complete(
 def analyze(
     session_id: str,
     auth: Annotated[Any, Depends(authentication_service)],
-    actor: Annotated[Any, Depends(get_current_user)],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
 ):
     try:
         row, _ = auth.analyze_session(session_id=session_id, actor=actor)

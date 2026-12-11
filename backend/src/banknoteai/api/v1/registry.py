@@ -8,9 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from ..deps import (
     RegistryService,
-    get_current_user,
     registry_service,
-    require_role,
+    require_permission,
 )
 from .schemas import (
     ApprovalRequestResponse,
@@ -27,6 +26,7 @@ router = APIRouter()
 )
 def list_profiles(
     registry: Annotated[RegistryService, Depends(registry_service)],
+    actor: Annotated[Any, Depends(require_permission("registry:read"))],
 ) -> list[ProfileListItem]:
     profiles = registry.list_profiles()
     return [
@@ -50,7 +50,7 @@ def list_profiles(
 def get_profile(
     key: str,
     registry: Annotated[RegistryService, Depends(registry_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN", "SUPERVISOR", "AUDITOR")))],
+    actor: Annotated[Any, Depends(require_permission("registry:detail"))],
 ) -> CurrencyProfileResponse:
     profile = registry.get(key)
     if profile is None:
@@ -69,7 +69,7 @@ def get_profile(
 def propose_upsert(
     payload: ProposeProfileRequest,
     registry: Annotated[RegistryService, Depends(registry_service)],
-    actor: Annotated[Any, Depends(get_current_user)],
+    actor: Annotated[Any, Depends(require_permission("registry:write"))],
 ) -> ApprovalRequestResponse:
     try:
         approval = registry.propose_upsert(

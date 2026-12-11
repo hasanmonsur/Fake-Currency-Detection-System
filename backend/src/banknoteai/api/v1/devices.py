@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from ..deps import DeviceService, device_service, get_current_user, require_role
+from ..deps import DeviceService, device_service, require_permission
 from .schemas import (
     DeviceAuthRequest,
     DeviceEnrolRequest,
@@ -26,7 +26,7 @@ router = APIRouter()
 def enrol_device(
     payload: DeviceEnrolRequest,
     device: Annotated[DeviceService, Depends(device_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN", "SUPERVISOR")))] = None,
+    actor: Annotated[Any, Depends(require_permission("device:manage"))] = None,
 ) -> DeviceResponse:
     try:
         dev, api_key = device.enrol(
@@ -57,7 +57,7 @@ def enrol_device(
 @router.get("/", response_model=list[DeviceResponse], summary="List enrolled devices")
 def list_devices(
     device: Annotated[DeviceService, Depends(device_service)],
-    actor: Annotated[Any, Depends(get_current_user)] = None,
+    actor: Annotated[Any, Depends(require_permission("device:read"))] = None,
 ) -> list[DeviceResponse]:
     items = device.list()
     return [
@@ -94,7 +94,7 @@ def set_device_status(
     device_id: str,
     payload: DeviceStatusRequest,
     device: Annotated[DeviceService, Depends(device_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN", "SUPERVISOR")))] = None,
+    actor: Annotated[Any, Depends(require_permission("device:manage"))] = None,
 ) -> DeviceResponse:
     from ...domain.enums import DeviceStatus
 

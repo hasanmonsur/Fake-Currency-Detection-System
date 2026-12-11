@@ -31,3 +31,4 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build portal/BankNoteAI.Portal.csproj --configuration Release
+      - run: dotnet run --project portal.tests/BankNoteAI.Portal.Tests.csproj --configuration Release

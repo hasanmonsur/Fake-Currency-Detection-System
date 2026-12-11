@@ -1,0 +1,36 @@
+@inject ApiSession Api
+
+<div class="panel account-panel">
+    <div class="section-heading"><div><p class="eyebrow">ACCOUNT SECURITY</p><h2>Change password</h2></div><span class="badge">@Api.Role</span></div>
+    <p>Signed in as <strong>@Api.Username</strong>. Updating your password signs out other sessions.</p>
+    @if (Api.MustChangePassword) { <div class="notice" role="status">Choose a new password before continuing to the workspace.</div> }
+    @if (message is not null) { <div class="success" role="status">@message</div> }
+    @if (error is not null) { <div class="error" role="alert">@error</div> }
+    <form @onsubmit="Save" @onsubmit:preventDefault>
+        <label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password" @bind="currentPassword" required maxlength="128" />
+        <label for="new-password">New password</label><input id="new-password" type="password" autocomplete="new-password" @bind="newPassword" required minlength="12" maxlength="128" />
+        <small class="hint">Use at least 12 characters. A unique passphrase works well.</small>
+        <label for="confirm-password">Confirm new password</label><input id="confirm-password" type="password" autocomplete="new-password" @bind="confirmation" required minlength="12" maxlength="128" />
+        <button class="primary" disabled="@busy" type="submit">@(busy ? "Updating…" : "Update password")</button>
+    </form>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnChanged { get; set; }
+    string currentPassword = "", newPassword = "", confirmation = "";
+    string? error, message;
+    bool busy;
+    async Task Save()
+    {
+        error = message = null;
+        if (newPassword != confirmation) { error = "The new passwords do not match."; return; }
+        busy = true;
+        try {
+            await Api.ChangePassword(currentPassword, newPassword);
+            currentPassword = newPassword = confirmation = "";
+            message = "Password updated. Your other sessions have been signed out.";
+            await OnChanged.InvokeAsync();
+        } catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}

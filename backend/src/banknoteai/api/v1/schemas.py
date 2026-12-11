@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=10)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class LoginResponse(BaseModel):
@@ -36,12 +36,16 @@ class UserResponse(BaseModel):
     role: str
     active: bool
     permissions: list[str] = []
+    email: str = ""
+    created_at: datetime | None = None
+    last_login_at: datetime | None = None
+    must_change_password: bool = False
 
 
 class BootstrapUserRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     email: str
-    password: str = Field(min_length=10)
+    password: str = Field(min_length=12, max_length=128)
     role: str = "ADMIN"
 
 

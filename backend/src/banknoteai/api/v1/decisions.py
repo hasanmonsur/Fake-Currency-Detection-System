@@ -10,8 +10,7 @@ from ..deps import (
     AuthenticationService,
     ReviewService,
     authentication_service,
-    get_current_user,
-    require_role,
+    require_permission,
     review_service,
 )
 from .schemas import (
@@ -32,7 +31,7 @@ router = APIRouter()
 )
 def analyze_upload(
     auth: Annotated[AuthenticationService, Depends(authentication_service)],
-    actor: Annotated[Any, Depends(require_role(("OPERATOR", "SUPERVISOR", "ADMIN", "SERVICE")))],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
     profile_key: str,
     file: UploadFile = File(...),
     content_type: str = "image/jpeg",
@@ -60,7 +59,7 @@ def analyze_upload(
 @router.get("/", response_model=DecisionListResponse, summary="List decisions")
 def list_decisions(
     auth: Annotated[AuthenticationService, Depends(authentication_service)],
-    actor: Annotated[Any, Depends(get_current_user)],
+    actor: Annotated[Any, Depends(require_permission("decision:read"))],
     result: str | None = Query(None),
     profile_key: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
@@ -83,7 +82,7 @@ def list_decisions(
 @router.get("/dashboard", response_model=DashboardResponse, summary="24-hour decision dashboard")
 def dashboard(
     auth: Annotated[AuthenticationService, Depends(authentication_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN", "SUPERVISOR", "AUDITOR")))],
+    actor: Annotated[Any, Depends(require_permission("dashboard:read"))],
 ) -> DashboardResponse:
     data = auth.dashboard()
     return DashboardResponse(**data)
@@ -92,7 +91,7 @@ def dashboard(
 @router.get("/{decision_id}", response_model=DecisionResponse, summary="Get a decision by ID")
 def get_decision(
     auth: Annotated[AuthenticationService, Depends(authentication_service)],
-    actor: Annotated[Any, Depends(get_current_user)],
+    actor: Annotated[Any, Depends(require_permission("decision:read"))],
     decision_id: str,
 ) -> DecisionResponse:
     try:
@@ -109,7 +108,7 @@ def get_decision(
 )
 def review_decision(
     review: Annotated[ReviewService, Depends(review_service)],
-    actor: Annotated[Any, Depends(require_role(("SUPERVISOR", "ADMIN")))],
+    actor: Annotated[Any, Depends(require_permission("decision:review"))],
     decision_id: str,
     payload: ReviewDecisionRequest,
 ) -> DecisionResponse:
@@ -126,7 +125,9 @@ def review_decision(
 
 
 def _to_response(record: Any, actor=None) -> DecisionResponse:
-    detailed = actor is not None and actor.role in ("ADMIN", "SUPERVISOR", "AUDITOR")
+    from ...infrastructure.security.rbac import Permission, has_permission
+
+    detailed = actor is not None and has_permission(actor.role, Permission.EVIDENCE_READ)
     return DecisionResponse(
         id=record.id,
         session_id=record.session_id,

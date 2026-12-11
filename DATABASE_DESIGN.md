@@ -4,7 +4,7 @@ SQLAlchemy metadata in `backend/src/banknoteai/infrastructure/db/models.py` is t
 
 | Tables | Purpose |
 |---|---|
-| users, refresh_tokens | Hashed passwords, roles, account state, refresh rotation/revocation |
+| users, refresh_tokens | Hashed passwords, roles, account state, authentication version, forced password change, refresh rotation/revocation |
 | devices | Unique serial, supported channels, hashed device key, availability |
 | capture_sessions, capture_frames | Operator/device ownership and channel evidence |
 | decisions | Immutable machine outcome, profile/policy versions, evidence, quality and separate review disposition |

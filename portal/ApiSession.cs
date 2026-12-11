@@ -1,17 +1,30 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace BankNoteAI.Portal;
+
+public sealed class ApiException(HttpStatusCode status, string message) : Exception(message)
+{
+    public HttpStatusCode Status { get; } = status;
+}
 
 // A circuit owns its credentials. Never persist bearer tokens to browser storage.
 public sealed class ApiSession : IDisposable
 {
     private readonly HttpClient http;
+    private readonly SemaphoreSlim tokenLock = new(1, 1);
     private string? refreshToken;
+    private DateTimeOffset expiresAt;
+    private HashSet<string> permissions = [];
+    public string? Id { get; private set; }
     public string? Username { get; private set; }
     public string? Role { get; private set; }
+    public bool MustChangePassword { get; private set; }
     public bool SignedIn => Username is not null;
+    public bool Can(string permission) => SignedIn && permissions.Contains(permission);
 
     public ApiSession(IConfiguration config) => http = new HttpClient {
         BaseAddress = new Uri(config["ApiBaseUrl"] ?? "http://127.0.0.1:8000/") };
@@ -19,35 +32,92 @@ public sealed class ApiSession : IDisposable
     private static async Task<JsonNode> Read(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();
+        JsonNode? json = null;
+        try { if (!string.IsNullOrWhiteSpace(text)) json = JsonNode.Parse(text); }
+        catch (JsonException) { }
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"API {(int)response.StatusCode}: {text}");
-        return JsonNode.Parse(text) ?? new JsonObject();
+        {
+            var message = json?["error"]?.ToString();
+            if (string.IsNullOrWhiteSpace(message) && json?["detail"] is JsonArray errors)
+                message = string.Join("; ", errors.Select(e => e?["msg"]?.ToString()));
+            message ??= json?["detail"]?.ToString() ?? $"Request failed (HTTP {(int)response.StatusCode}).";
+            throw new ApiException(response.StatusCode, message);
+        }
+        return json ?? new JsonObject();
+    }
+
+    private void Identity(JsonNode user)
+    {
+        Id = user["id"]?.GetValue<string>();
+        Username = user["username"]!.GetValue<string>();
+        Role = user["role"]!.GetValue<string>();
+        MustChangePassword = user["must_change_password"]?.GetValue<bool>() ?? false;
+        permissions = user["permissions"]?.AsArray().Select(p => p!.GetValue<string>()).ToHashSet() ?? [];
+    }
+
+    private void Tokens(JsonNode json)
+    {
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", json["access_token"]!.GetValue<string>());
+        refreshToken = json["refresh_token"]!.GetValue<string>();
+        expiresAt = DateTimeOffset.UtcNow.AddSeconds(json["expires_in"]!.GetValue<int>());
+        Identity(json["user"]!);
+    }
+
+    private async Task EnsureFresh()
+    {
+        if (!SignedIn || expiresAt > DateTimeOffset.UtcNow.AddSeconds(30)) return;
+        await tokenLock.WaitAsync();
+        try
+        {
+            if (expiresAt > DateTimeOffset.UtcNow.AddSeconds(30)) return;
+            using var response = await http.PostAsJsonAsync("api/v1/auth/refresh", new { refresh_token = refreshToken });
+            Tokens(await Read(response));
+        }
+        catch { Clear(); throw; }
+        finally { tokenLock.Release(); }
     }
 
     public async Task Login(string username, string password)
     {
         using var response = await http.PostAsJsonAsync("api/v1/auth/login", new { username, password });
-        var json = await Read(response);
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", json["access_token"]!.GetValue<string>());
-        refreshToken = json["refresh_token"]!.GetValue<string>();
-        Username = json["user"]!["username"]!.GetValue<string>();
-        Role = json["user"]!["role"]!.GetValue<string>();
+        Tokens(await Read(response));
+    }
+
+    public async Task RefreshIdentity()
+    {
+        try { Identity(await Get("api/v1/auth/me")); }
+        catch (ApiException ex) when (ex.Status == HttpStatusCode.Unauthorized) { Clear(); throw; }
     }
 
     public async Task<JsonNode> Get(string path)
     {
+        await EnsureFresh();
         using var response = await http.GetAsync(path);
         return await Read(response);
     }
 
     public async Task<JsonNode> Post(string path, object payload)
     {
+        await EnsureFresh();
         using var response = await http.PostAsJsonAsync(path, payload);
         return await Read(response);
     }
 
+    public async Task<JsonNode> Patch(string path, object payload)
+    {
+        await EnsureFresh();
+        using var response = await http.PatchAsJsonAsync(path, payload);
+        return await Read(response);
+    }
+
+    public async Task ChangePassword(string currentPassword, string newPassword)
+    {
+        Tokens(await Post("api/v1/auth/password", new { current_password = currentPassword, new_password = newPassword }));
+    }
+
     public async Task<JsonNode> Analyze(string profile, Stream stream, string filename, string contentType)
     {
+        await EnsureFresh();
         using var form = new MultipartFormDataContent();
         using var content = new StreamContent(stream);
         content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
@@ -56,10 +126,17 @@ public sealed class ApiSession : IDisposable
         return await Read(response);
     }
 
+    public void Clear()
+    {
+        Id = Username = Role = refreshToken = null;
+        permissions.Clear(); MustChangePassword = false;
+        http.DefaultRequestHeaders.Authorization = null;
+    }
+
     public async Task Logout()
     {
         try { if (refreshToken is not null) using (await http.PostAsJsonAsync("api/v1/auth/logout", new { refresh_token = refreshToken })) { } }
-        finally { Username = Role = refreshToken = null; http.DefaultRequestHeaders.Authorization = null; }
+        finally { Clear(); }
     }
-    public void Dispose() => http.Dispose();
+    public void Dispose() { http.Dispose(); tokenLock.Dispose(); }
 }

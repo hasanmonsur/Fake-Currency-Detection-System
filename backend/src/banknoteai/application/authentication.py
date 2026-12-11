@@ -27,6 +27,7 @@ from ..domain.models import (
     Reason,
 )
 from ..infrastructure.db.models import DecisionRecord
+from ..infrastructure.security.rbac import Permission, has_permission
 from .ports import (
     EvidenceStorePort,
     ProfileProviderPort,
@@ -328,7 +329,10 @@ class AuthenticationService:
             record = uow.decisions.get(decision_id)
             if record is None:
                 raise PolicyViolation("decision not found")
-            if actor.role == "OPERATOR" and record.operator_id != actor.id:
+            if (
+                not has_permission(actor.role, Permission.DECISION_READ_ALL)
+                and record.operator_id != actor.id
+            ):
                 raise NotAuthorizedError("operators may only read their own decisions")
             return record
 
@@ -342,7 +346,7 @@ class AuthenticationService:
         limit: int = 50,
         offset: int = 0,
     ) -> Sequence[DecisionRecord]:
-        operator_id = actor.id if actor.role == "OPERATOR" else None
+        operator_id = None if has_permission(actor.role, Permission.DECISION_READ_ALL) else actor.id
         with self.uow_factory() as uow:
             return uow.decisions.list(
                 result=result,

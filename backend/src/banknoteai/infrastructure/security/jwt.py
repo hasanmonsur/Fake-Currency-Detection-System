@@ -61,6 +61,7 @@ class JwtIssuer:
         role: str,
         permissions: list[str] | None = None,
         ttl_seconds: int | None = None,
+        auth_version: int = 0,
     ) -> tuple[str, int, str]:
         now = datetime.now(UTC)
         ttl = int(ttl_seconds or self.settings.access_token_ttl_seconds)
@@ -71,6 +72,7 @@ class JwtIssuer:
             "role": role,
             "permissions": permissions or [],
             "typ": "access",
+            "ver": auth_version,
             "jti": jti,
             "iat": int(now.timestamp()),
             "nbf": int(now.timestamp()),
@@ -81,7 +83,7 @@ class JwtIssuer:
         return self._encode(payload), ttl, jti
 
     def issue_refresh(
-        self, *, user_id: str, ttl_seconds: int | None = None
+        self, *, user_id: str, ttl_seconds: int | None = None, auth_version: int = 0
     ) -> tuple[str, str, datetime]:
         now = datetime.now(UTC)
         ttl = int(ttl_seconds or self.settings.refresh_token_ttl_seconds)
@@ -90,6 +92,7 @@ class JwtIssuer:
         payload = {
             "sub": user_id,
             "typ": "refresh",
+            "ver": auth_version,
             "jti": jti,
             "iat": int(now.timestamp()),
             "exp": int(expires_at.timestamp()),
@@ -117,10 +120,18 @@ class JwtIssuer:
         return claims
 
     def issue_pair(
-        self, *, user_id: str, username: str, role: str
+        self, *, user_id: str, username: str, role: str, auth_version: int = 0
     ) -> tuple[TokenPair, str, str, datetime]:
-        access, ttl, _ = self.issue_access(user_id=user_id, username=username, role=role)
-        refresh, jti, expires_at = self.issue_refresh(user_id=user_id)
+        from .rbac import permissions_for
+
+        access, ttl, _ = self.issue_access(
+            user_id=user_id,
+            username=username,
+            role=role,
+            auth_version=auth_version,
+            permissions=sorted(str(p) for p in permissions_for(role)),
+        )
+        refresh, jti, expires_at = self.issue_refresh(user_id=user_id, auth_version=auth_version)
         pair = TokenPair(
             access_token=access,
             refresh_token=refresh,

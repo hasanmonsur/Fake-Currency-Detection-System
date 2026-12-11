@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
-from ..deps import SyncService, require_role, sync_service
+from ..deps import SyncService, require_permission, sync_service
 from .schemas import SyncResponse
 
 router = APIRouter()
@@ -16,7 +16,7 @@ router = APIRouter()
 def receive_event(
     payload: dict,
     sync: Annotated[SyncService, Depends(sync_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN", "SERVICE")))],
+    actor: Annotated[Any, Depends(require_permission("sync:run"))],
     idempotency_key: Annotated[str, Header(min_length=1, max_length=128)],
 ):
     import json
@@ -65,7 +65,7 @@ def receive_event(
 )
 def flush_sync(
     sync: Annotated[SyncService, Depends(sync_service)],
-    actor: Annotated[Any, Depends(require_role(("ADMIN", "SERVICE")))] = None,
+    actor: Annotated[Any, Depends(require_permission("sync:run"))] = None,
     batch_size: int = Query(50, ge=1, le=500),
 ) -> SyncResponse:
     from ...application.sync import HttpSyncTransport

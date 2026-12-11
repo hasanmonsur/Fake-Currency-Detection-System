@@ -21,9 +21,9 @@ cd portal
 dotnet run --no-launch-profile --urls http://127.0.0.1:5080
 ```
 
-Portal: http://127.0.0.1:5080. Use `/api/v1/auth/bootstrap` in the API docs to create the first administrator with your own password (minimum 10 characters). Bootstrap is disabled once any user exists. Set `BNAI_BOOTSTRAP_TOKEN` to restrict setup and send it in `X-Bootstrap-Token`. Create a second administrator with `/api/v1/users/` for maker-checker operations. No default account is installed.
+Portal: http://127.0.0.1:5080. Use `/api/v1/auth/bootstrap` in the API docs to create the first administrator with your own password (minimum 12 characters). Bootstrap is disabled once any user exists. Set `BNAI_BOOTSTRAP_TOKEN` to restrict setup and send it in `X-Bootstrap-Token`. Create a second administrator from Users & access for maker-checker operations. No default account is installed.
 
-The default SQLite database and development keys are for local development. Keep the API bound to localhost unless deploying through a reviewed configuration. `ApiBaseUrl` or the portal environment variable `ApiBaseUrl` selects the API base URL. Tokens are held in a server circuit and disappear on a full page reload.
+The default SQLite database and development keys are for local development. Keep the API bound to localhost unless deploying through a reviewed configuration. `ApiBaseUrl` or the portal environment variable `ApiBaseUrl` selects the API base URL. Tokens are held in a server circuit, refreshed while in use, and disappear on a full page reload.
 
 ## Validate
 
@@ -49,3 +49,15 @@ Start the API and published portal with `powershell -NoProfile -File tools/start
 For a fresh installation, install the backend, set `BNAI_POSTGRES_PASSWORD` in your process environment, and run `python tools/setup_postgres.py --host localhost --port 5432 --user postgres`. The command creates a missing database, applies Alembic migrations, seeds profiles and creates the first admin with a generated password. It does not reset existing account passwords. Use a dedicated database role for a deployed environment.
 
 To include the PostgreSQL integration test, set `BNAI_TEST_POSTGRES_URL` to a test connection URL and run `python -m pytest` from `backend`. That test uses a uniquely named temporary schema and removes only its own schema afterward; the regular tests remain isolated SQLite tests. The PostgreSQL role must be permitted to create/drop schemas.
+
+## User administration and testing access
+
+Administrators use **Users & access** to search/filter/page the directory, create accounts, change roles/contact details, activate/deactivate accounts, reset passwords and revoke sessions. **Roles & permissions** shows the server's five-role matrix. New accounts require a password change by default. **My account** lets every user change their own password. Role/status/password changes revoke existing access and refresh tokens; administrators cannot demote/deactivate themselves. Account removal uses deactivation so history remains intact.
+
+Overview, decisions and evidence, profiles, devices, models, audit records, approvals and user administration now use tables.
+
+During local testing, run `python tools/setup_testing_users.py` then `powershell -NoProfile -File tools/start-local.ps1 -RestartPortal`. The login page shows dedicated `test.admin`, `test.supervisor`, `test.auditor`, `test.operator` and `test.service` accounts with one-click sign-in and a Show passwords option. These are separate from your normal administrator account. Credentials live only in ignored `.local/portal-development.json`. The portal must run in Development; Production ignores the testing configuration even if its flag is enabled.
+
+End testing with `python tools/setup_testing_users.py --disable`. This hides quick login, deactivates the five test accounts and revokes their sessions. Restart the portal if a previously opened page still shows the panel. Running the setup again reactivates the same accounts without changing normal users.
+
+Portal rendering/security checks: `dotnet run --project portal.tests/BankNoteAI.Portal.Tests.csproj --configuration Release`. Add `-- --live-config <absolute-path-to-.local/portal-development.json>` to also render the real PostgreSQL-backed administrator directory. Static checks use fixture credentials and make no API calls.

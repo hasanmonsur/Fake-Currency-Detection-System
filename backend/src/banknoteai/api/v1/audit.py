@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 
-from ..deps import AuditService, audit_service, require_role
+from ..deps import AuditService, audit_service, require_permission
 from .schemas import AuditEventResponse, AuditVerifyResponse
 
 router = APIRouter()
@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("/", response_model=list[AuditEventResponse], summary="List audit events")
 def list_audit(
     audit: Annotated[AuditService, Depends(audit_service)],
-    actor: Annotated[Any, Depends(require_role(("AUDITOR", "ADMIN", "SUPERVISOR")))] = None,
+    actor: Annotated[Any, Depends(require_permission("audit:read"))] = None,
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     action: str | None = Query(None),
@@ -43,7 +43,7 @@ def list_audit(
 )
 def verify_chain(
     audit: Annotated[AuditService, Depends(audit_service)],
-    actor: Annotated[Any, Depends(require_role(("AUDITOR", "ADMIN")))] = None,
+    actor: Annotated[Any, Depends(require_permission("audit:verify"))] = None,
 ) -> AuditVerifyResponse:
     result = audit.verify(actor=actor)
     return AuditVerifyResponse(**result)

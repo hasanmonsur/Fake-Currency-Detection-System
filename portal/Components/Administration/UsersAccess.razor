@@ -1,0 +1,111 @@
+@using System.Text.Json.Nodes
+@inject ApiSession Api
+
+<div class="section-heading admin-heading"><div><h2>People and permissions</h2><p>Provision accounts and keep access aligned with each person's responsibilities.</p></div>
+    <button class="primary" @onclick="NewUser" disabled="@busy">+ Add user</button></div>
+<div class="segmented" role="group" aria-label="Administration view"><button class="@(showRoles ? "" : "selected")" @onclick="() => showRoles = false">User directory</button><button class="@(showRoles ? "selected" : "")" @onclick="() => showRoles = true">Roles & permissions</button></div>
+@if (error is not null) { <div class="error" role="alert">@error</div> }
+@if (message is not null) { <div class="success" role="status">@message</div> }
+@if (showRoles)
+{
+    <div class="panel table-wrap"><h2>Access matrix</h2><p>These roles are enforced by the server. Account owners cannot grant themselves additional permissions.</p>
+        <table><thead><tr><th>Role</th>@foreach (var capability in Capabilities) { <th>@capability.Label</th> }</tr></thead>
+        <tbody>@foreach (var role in roles) { <tr><td><b>@Label(role["name"]!.ToString())</b></td>@foreach (var capability in Capabilities) { <td><span class="@(Has(role, capability.Permission) ? "allowed" : "muted")">@(Has(role, capability.Permission) ? "Allowed" : "—")</span></td> }</tr> }</tbody></table>
+    </div>
+    <div class="panel table-wrap"><h2>Role definitions</h2><table><thead><tr><th scope="col">Role</th><th scope="col">Responsibilities</th><th scope="col">Permissions</th></tr></thead><tbody>@foreach (var role in roles) { <tr><th scope="row">@Label(role["name"]!.ToString())</th><td>@role["description"]</td><td><details><summary>View @(role["permissions"]!.AsArray().Count) permissions</summary><div class="permission-list">@foreach (var permission in role["permissions"]!.AsArray()) { <span>@permission</span> }</div></details></td></tr> }</tbody></table></div>
+}
+else
+{
+    <form class="directory-filters" @onsubmit="Search" @onsubmit:preventDefault>
+        <div><label for="user-search">Search people</label><input id="user-search" @bind="search" placeholder="Username or email" maxlength="255" /></div>
+        <div><label for="role-filter">Role</label><select id="role-filter" @bind="roleFilter"><option value="">All roles</option>@foreach (var role in roles) { <option value="@role["name"]">@Label(role["name"]!.ToString())</option> }</select></div>
+        <div><label for="status-filter">Status</label><select id="status-filter" @bind="statusFilter"><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select></div>
+        <button type="submit" disabled="@busy">Apply filters</button>
+    </form>
+    <div class="panel table-wrap directory-table"><div class="section-heading"><h2>User directory <span class="count-pill">@total</span></h2><small class="hint">@total matching accounts</small></div>
+    <table><thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>
+    @foreach (var user in users)
+    { <tr><td><div class="person"><span class="avatar" aria-hidden="true">@user["username"]!.ToString()[..1].ToUpperInvariant()</span><div><b>@user["username"]</b>@if (user["id"]!.ToString() == Api.Id) { <span class="you">You</span> }<small>@user["email"]</small></div></div></td>
+        <td><span class="badge">@Label(user["role"]!.ToString())</span></td><td><span class="status-pill @(user["active"]!.GetValue<bool>() ? "active" : "inactive")">@(user["active"]!.GetValue<bool>() ? "Active" : "Inactive")</span>@if (user["must_change_password"]!.GetValue<bool>()) { <small class="pending-password">Password change required</small> }</td>
+        <td>@Date(user["last_login_at"])</td><td><button class="quiet" @onclick="() => Edit(user)">Manage</button></td></tr> }
+    </tbody></table>
+    @if (!users.Any()) { <div class="empty"><h2>@(busy ? "Loading accounts…" : "No matching accounts")</h2><p>Try another name, role or account status.</p></div> }
+    <div class="pagination"><small>@(total == 0 ? 0 : offset + 1)–@Math.Min(offset + pageSize, total) of @total</small><div><button disabled="@(busy || offset == 0)" @onclick="Previous">Previous</button><button disabled="@(busy || offset + pageSize >= total)" @onclick="Next">Next</button></div></div>
+    </div>
+}
+
+@if (editorOpen)
+{
+    <section class="panel user-editor" aria-label="Account editor">
+        <div class="section-heading"><div><p class="eyebrow">ACCOUNT DETAILS</p><h2>@(selectedId is null ? "Add a new user" : $"Manage {editUsername}")</h2></div><button class="quiet" @onclick="CloseEditor">Close</button></div>
+        <form @onsubmit="PrepareSave" @onsubmit:preventDefault>
+        <div class="form-grid"><div><label for="edit-username">Username</label><input id="edit-username" @bind="editUsername" required minlength="3" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" disabled="@(selectedId is not null)" /></div>
+        <div><label for="edit-email">Email address</label><input id="edit-email" type="email" @bind="editEmail" required maxlength="255" /></div>
+        <div><label for="edit-role">Role</label><select id="edit-role" @bind="editRole" disabled="@(selectedId == Api.Id)">@foreach (var role in roles) { <option value="@role["name"]">@Label(role["name"]!.ToString())</option> }</select><small class="hint">@RoleDescription(editRole)</small></div>
+        @if (selectedId is null)
+        { <div><label for="initial-password">Temporary password</label><input id="initial-password" type="password" autocomplete="new-password" @bind="initialPassword" required minlength="12" maxlength="128" /><small class="hint">At least 12 characters. Share securely with the account owner.</small></div> }
+        else
+        { <div><label for="edit-status">Account status</label><select id="edit-status" @bind="editActive" disabled="@(selectedId == Api.Id)"><option value="true">Active</option><option value="false">Inactive</option></select><small class="hint">Inactive accounts cannot sign in. Their history is retained.</small></div> }
+        </div>
+        @if (selectedId is null) { <label class="checkbox"><input type="checkbox" @bind="forcePasswordChange" /> Require a password change at first sign-in</label> }
+        else { <div class="notice">Changing a role or account status immediately revokes all sessions. You cannot deactivate or demote your own account.</div> }
+        <button class="primary" type="submit" disabled="@busy">@(selectedId is null ? "Create user" : "Save changes")</button>
+        </form>
+        @if (selectedId is not null)
+        {
+            <div class="security-actions"><h2>Security controls</h2><p>Revoke sessions to require a fresh sign-in. Password resets also require the owner to choose a new password.</p>
+                <button @onclick='() => confirmAction = "revoke"' disabled="@busy">Revoke all sessions</button>
+                @if (selectedId != Api.Id) { <form @onsubmit="PrepareReset" @onsubmit:preventDefault><label for="reset-password">New temporary password</label><input id="reset-password" type="password" autocomplete="new-password" @bind="resetPassword" required minlength="12" maxlength="128" /><label for="reset-confirm">Confirm temporary password</label><input id="reset-confirm" type="password" autocomplete="new-password" @bind="resetConfirmation" required minlength="12" maxlength="128" /><button class="danger-outline" type="submit" disabled="@busy">Reset password</button></form> }
+                else { <p>Use My account to change your own password.</p> }
+            </div>
+        }
+    </section>
+}
+
+@if (confirmAction is not null)
+{
+    <div class="dialog-backdrop"><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><p class="eyebrow">CONFIRM ACCOUNT CHANGE</p><h2 id="confirm-title">@ConfirmationTitle</h2><p>@ConfirmationText</p><div class="dialog-actions"><button @onclick="CancelConfirmation" disabled="@busy">Cancel</button><button class="primary" @onclick="Confirm" disabled="@busy">@(busy ? "Saving…" : "Confirm")</button></div></section></div>
+}
+
+@code {
+    [Parameter] public EventCallback OnSessionEnded { get; set; }
+    List<JsonNode> users = [], roles = [];
+    string search = "", roleFilter = "", statusFilter = "";
+    const int pageSize = 25;
+    int offset, total;
+    bool busy, showRoles, editorOpen, forcePasswordChange = true, editActive = true;
+    string? error, message, selectedId, confirmAction;
+    string editUsername = "", editEmail = "", editRole = "OPERATOR", initialPassword = "", resetPassword = "", resetConfirmation = "";
+    (string Label, string Permission)[] Capabilities = [("Capture", "decision:create"), ("Review", "decision:review"), ("Users", "user:manage"), ("Devices", "device:manage"), ("Audit", "audit:read"), ("Approve", "registry:approve"), ("Sync", "sync:run")];
+    string Label(string role) => role switch { "ADMIN" => "Administrator", "SUPERVISOR" => "Supervisor", "AUDITOR" => "Auditor", "SERVICE" => "Service account", _ => "Operator" };
+    bool Has(JsonNode role, string permission) => role["permissions"]!.AsArray().Any(p => p!.ToString() == permission);
+    string RoleDescription(string role) => roles.FirstOrDefault(r => r["name"]!.ToString() == role)?["description"]?.ToString() ?? "";
+    string Date(JsonNode? value) => DateTimeOffset.TryParse(value?.ToString(), out var date) ? date.ToUniversalTime().ToString("dd MMM yyyy, HH:mm 'UTC'") : "Never";
+    string ConfirmationTitle => confirmAction switch { "reset" => $"Reset password for {editUsername}?", "revoke" => $"Sign out {editUsername}?", _ => $"Update access for {editUsername}?" };
+    string ConfirmationText => confirmAction switch { "reset" => "All current sessions will end. The account owner must change the temporary password at their next sign-in.", "revoke" => "All access and refresh tokens will be revoked. A fresh sign-in will be required.", _ => "The account details will be updated and audited. Role or status changes sign out all current sessions." };
+    protected override async Task OnInitializedAsync() => await Run(async () => { roles = (await Api.Get("api/v1/users/roles")).AsArray().OfType<JsonNode>().ToList(); await LoadUsers(); });
+    async Task Run(Func<Task> action) { busy = true; error = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); await OnSessionEnded.InvokeAsync(); } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
+    async Task LoadUsers() {
+        var query = $"api/v1/users/?limit={pageSize}&offset={offset}&search={Uri.EscapeDataString(search)}";
+        if (roleFilter.Length > 0) query += $"&role={roleFilter}";
+        if (statusFilter.Length > 0) query += $"&active={statusFilter}";
+        var json = await Api.Get(query); users = json["items"]!.AsArray().OfType<JsonNode>().ToList(); total = json["total"]!.GetValue<int>();
+    }
+    async Task Search() { offset = 0; await Run(LoadUsers); }
+    async Task Previous() { offset = Math.Max(0, offset - pageSize); await Run(LoadUsers); }
+    async Task Next() { offset += pageSize; await Run(LoadUsers); }
+    void NewUser() { CloseEditor(); editorOpen = true; showRoles = false; message = error = null; editUsername = editEmail = ""; editRole = "OPERATOR"; editActive = true; forcePasswordChange = true; }
+    void Edit(JsonNode user) { CloseEditor(); editorOpen = true; selectedId = user["id"]!.ToString(); editUsername = user["username"]!.ToString(); editEmail = user["email"]!.ToString(); editRole = user["role"]!.ToString(); editActive = user["active"]!.GetValue<bool>(); }
+    void CloseEditor() { editorOpen = false; selectedId = confirmAction = null; initialPassword = resetPassword = resetConfirmation = ""; }
+    async Task PrepareSave() { if (selectedId is not null) { confirmAction = "save"; return; } await Run(async () => { await Api.Post("api/v1/users/", new { username = editUsername, email = editEmail, password = initialPassword, role = editRole, must_change_password = forcePasswordChange }); message = $"Account created for {editUsername}."; CloseEditor(); offset = 0; await LoadUsers(); }); }
+    void PrepareReset() { error = null; if (resetPassword != resetConfirmation) { error = "The temporary passwords do not match."; return; } confirmAction = "reset"; }
+    void CancelConfirmation() => confirmAction = null;
+    async Task Confirm() => await Run(async () => {
+        var action = confirmAction; confirmAction = null;
+        if (action == "save") await Api.Patch($"api/v1/users/{selectedId}", new { email = editEmail, role = editRole, active = editActive });
+        else if (action == "reset") await Api.Post($"api/v1/users/{selectedId}/password", new { password = resetPassword });
+        else if (action == "revoke") { await Api.Post($"api/v1/users/{selectedId}/revoke-sessions", new { }); if (selectedId == Api.Id) { Api.Clear(); await OnSessionEnded.InvokeAsync(); return; } }
+        message = action switch { "reset" => "Password reset. The user must change it at next sign-in.", "revoke" => "All sessions revoked.", _ => "Account updated." };
+        CloseEditor(); await LoadUsers();
+    });
+}

@@ -1,0 +1,29 @@
+@inject TestingAccess Testing
+@inject ApiSession Api
+
+@if (Testing.Accounts.Count > 0)
+{
+    <section class="panel testing-logins" aria-label="Development quick login">
+        <div class="section-heading"><div><p class="eyebrow">TESTING PERIOD ONLY</p><h2>Quick sign-in</h2></div><label class="reveal"><input type="checkbox" @bind="reveal" /> Show passwords</label></div>
+        <p>Use a dedicated test account to try each role. These shortcuts are available only in the local development environment.</p>
+        @if (error is not null) { <div class="error" role="alert">@error</div> }
+        <div class="table-wrap"><table><thead><tr><th scope="col">Role</th><th scope="col">Username</th><th scope="col">Password</th><th scope="col">Action</th></tr></thead><tbody>
+        @foreach (var account in Testing.Accounts)
+        { <tr><td>@account.Label</td><td><code>@account.Username</code></td><td><input aria-label="@($"Testing password for {account.Label}")" type="@(reveal ? "text" : "password")" value="@account.Password" readonly autocomplete="off" /></td><td><button disabled="@busy" @onclick="() => SignIn(account)">Sign in</button></td></tr> }
+        </tbody></table></div>
+    </section>
+}
+
+@code {
+    [Parameter] public EventCallback OnSignedIn { get; set; }
+    bool reveal, busy;
+    string? error;
+    async Task SignIn(TestingAccount account)
+    {
+        if (!Testing.Accounts.Any(a => a.Key == account.Key)) return;
+        busy = true; error = null;
+        try { await Api.Login(account.Username, account.Password); await OnSignedIn.InvokeAsync(); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}

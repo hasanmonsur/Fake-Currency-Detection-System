@@ -29,6 +29,11 @@ class Permission(StrEnum):
     USER_MANAGE = "user:manage"
     DEVICE_MANAGE = "device:manage"
     SYNC_RUN = "sync:run"
+    DASHBOARD_READ = "dashboard:read"
+    REGISTRY_DETAIL = "registry:detail"
+    DEVICE_READ = "device:read"
+    APPROVAL_READ = "approval:read"
+    AUDIT_VERIFY = "audit:verify"
 
 
 READ_ONLY = frozenset(
@@ -38,6 +43,9 @@ READ_ONLY = frozenset(
         Permission.EVIDENCE_READ,
         Permission.REGISTRY_READ,
         Permission.MODEL_READ,
+        Permission.REGISTRY_DETAIL,
+        Permission.DEVICE_READ,
+        Permission.DASHBOARD_READ,
     }
 )
 
@@ -46,14 +54,22 @@ ROLE_PERMISSIONS: dict[ActorRole, frozenset[Permission]] = {
         {
             Permission.DECISION_CREATE,
             Permission.DECISION_READ,
-            Permission.EVIDENCE_READ,
             Permission.REGISTRY_READ,
             Permission.MODEL_READ,
+            Permission.DEVICE_READ,
         }
     ),
     ActorRole.SUPERVISOR: READ_ONLY
-    | frozenset({Permission.DECISION_CREATE, Permission.DECISION_REVIEW, Permission.AUDIT_READ}),
-    ActorRole.AUDITOR: READ_ONLY | frozenset({Permission.AUDIT_READ}),
+    | frozenset(
+        {
+            Permission.DECISION_CREATE,
+            Permission.DECISION_REVIEW,
+            Permission.AUDIT_READ,
+            Permission.DEVICE_MANAGE,
+        }
+    ),
+    ActorRole.AUDITOR: READ_ONLY
+    | frozenset({Permission.AUDIT_READ, Permission.AUDIT_VERIFY, Permission.APPROVAL_READ}),
     ActorRole.ADMIN: frozenset(Permission),
     ActorRole.SERVICE: frozenset(
         {
@@ -63,6 +79,8 @@ ROLE_PERMISSIONS: dict[ActorRole, frozenset[Permission]] = {
             Permission.REGISTRY_READ,
             Permission.MODEL_READ,
             Permission.SYNC_RUN,
+            Permission.DECISION_READ,
+            Permission.DEVICE_READ,
         }
     ),
 }

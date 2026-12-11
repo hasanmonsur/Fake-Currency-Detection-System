@@ -1,0 +1,25 @@
+@using System.Text.Json.Nodes
+
+@if (Record is not null)
+{
+    <div class="panel table-wrap"><h2>Decision details</h2><table class="detail-table"><tbody>
+        @foreach (var field in Fields) { <tr><th scope="row">@field.Label</th><td>@(Record[field.Key]?.ToString() ?? "—")</td></tr> }
+    </tbody></table></div>
+    <div class="panel table-wrap"><h2>Decision reasons</h2><table><thead><tr><th scope="col">Reason</th><th scope="col">Explanation</th><th scope="col">Severity</th></tr></thead><tbody>
+    @foreach (var row in Reasons) { <tr><td>@row["code"]</td><td>@(row["message"]?.ToString() ?? "—")</td><td>@(row["severity"]?.ToString() ?? "—")</td></tr> }
+    </tbody></table></div>
+    @if (Evidence.Any())
+    { <div class="panel table-wrap"><h2>Verification evidence</h2><table><thead><tr><th scope="col">Feature</th><th scope="col">Status</th><th scope="col">Score</th><th scope="col">Confidence</th><th scope="col">Observation</th></tr></thead><tbody>
+        @foreach (var row in Evidence) { <tr><td>@(row["label"]?.ToString() ?? row["feature_id"]?.ToString())</td><td><span class="badge">@row["status"]</span></td><td>@Percent(row["score"])</td><td>@Percent(row["confidence"])</td><td>@row["detail"]</td></tr> }
+        </tbody></table></div> }
+    @if (Record["quality"] is JsonObject quality && quality.Count > 0)
+    { <div class="panel table-wrap"><h2>Capture quality</h2><KeyValueTable Data="quality" /></div> }
+}
+
+@code {
+    [Parameter] public JsonNode? Record { get; set; }
+    (string Label, string Key)[] Fields = [("Result", "result"), ("Decision ID", "id"), ("Currency profile", "profile_key"), ("Profile version", "profile_version"), ("Policy version", "policy_version"), ("Created", "created_at"), ("Review outcome", "review_outcome"), ("Review comment", "review_comment")];
+    IEnumerable<JsonNode> Reasons => Record?["reasons"]?.AsArray().OfType<JsonNode>() ?? [];
+    IEnumerable<JsonNode> Evidence => Record?["evidence"]?.AsArray().OfType<JsonNode>() ?? [];
+    string Percent(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? number.ToString("P1") : "—";
+}

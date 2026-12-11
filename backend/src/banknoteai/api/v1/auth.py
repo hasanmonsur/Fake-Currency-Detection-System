@@ -5,12 +5,15 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from pydantic import BaseModel, Field
 
+from ...application.users import UserManagementService, user_view
 from ...config import Settings, get_settings
 from ..deps import (
     AuthService,
     auth_service,
     get_current_user,
+    user_management_service,
 )
 from .schemas import (
     BootstrapUserRequest,
@@ -60,13 +63,23 @@ def logout(
 
 @router.get("/me", response_model=UserResponse, summary="Current user profile")
 def me(user: Annotated[Any, Depends(get_current_user)]) -> UserResponse:
-    return UserResponse(
-        id=user.id,
-        username=user.username,
-        role=user.role,
-        active=True,
-        permissions=list(getattr(user, "permissions", [])),
-    )
+    return UserResponse(**user_view(user))
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+@router.post("/password", response_model=LoginResponse)
+def change_password(
+    payload: ChangePasswordRequest,
+    user: Annotated[Any, Depends(get_current_user)],
+    service: Annotated[UserManagementService, Depends(user_management_service)],
+    auth: Annotated[AuthService, Depends(auth_service)],
+):
+    service.change_password(user, payload.current_password, payload.new_password)
+    return LoginResponse(**auth.login(user.username, payload.new_password))
 
 
 @router.post(
@@ -104,10 +117,4 @@ def bootstrap(
         )
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    return UserResponse(
-        id=user.id,
-        username=user.username,
-        role=user.role,
-        active=user.active,
-        permissions=[],
-    )
+    return UserResponse(**user_view(user))

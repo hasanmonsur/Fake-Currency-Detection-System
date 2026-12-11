@@ -1,0 +1,26 @@
+@using System.Text.Json.Nodes
+
+<div class="panel table-wrap"><h2>@Title</h2><table><caption class="sr-only">@Title records</caption><thead><tr>@foreach (var col in Columns) { <th scope="col">@col.Label</th> }@if (Kind == "Audit") { <th scope="col">Event details</th> }</tr></thead><tbody>
+@foreach (var row in Items)
+{ <tr>@foreach (var col in Columns) { <td>@Value(row[col.Key])</td> }@if (Kind == "Audit") { <td><details><summary>Inspect</summary><KeyValueTable Data='row["payload"]' /></details></td> }</tr> }
+</tbody></table>@if (!Items.Any()) { <p class="empty">No records available.</p> }</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Records";
+    [Parameter] public string Kind { get; set; } = "";
+    [Parameter] public IEnumerable<JsonNode> Items { get; set; } = [];
+    (string Label, string Key)[] Columns => Kind switch {
+        "Profiles" => [("Currency", "code"), ("Denomination", "denomination"), ("Design series", "series"), ("Version", "profile_version"), ("Enabled", "enabled")],
+        "Devices" => [("Device", "name"), ("Serial number", "serial_number"), ("Model", "model"), ("Location", "location"), ("Channels", "channels"), ("Status", "status"), ("Last seen", "last_seen_at")],
+        "Models" => [("Model", "name"), ("Version", "version"), ("Kind", "kind"), ("Status", "status"), ("Registered", "created_at"), ("Activated", "activated_at"), ("Signing key", "signing_key_id")],
+        "Audit" => [("Sequence", "seq"), ("Time", "occurred_at"), ("Actor", "actor"), ("Role", "actor_role"), ("Action", "action"), ("Resource", "resource_type"), ("Resource ID", "resource_id")],
+        _ => [("ID", "id"), ("Name", "name"), ("Status", "status")]
+    };
+    string Value(JsonNode? node) {
+        if (node is null) return "—";
+        if (node is JsonArray array) return string.Join(", ", array.Select(Value));
+        if (node is JsonValue value && value.TryGetValue<bool>(out var flag)) return flag ? "Yes" : "No";
+        if (DateTimeOffset.TryParse(node.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time) && node.ToString().Contains('T')) return time.ToUniversalTime().ToString("dd MMM yyyy, HH:mm 'UTC'");
+        return node.ToString();
+    }
+}

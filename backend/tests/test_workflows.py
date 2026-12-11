@@ -23,6 +23,7 @@ def test_maker_checker_registry_disable_and_audit(client):
             "username": "checker",
             "email": "checker@example.test",
             "password": "checker-password-123",
+            "must_change_password": False,
             "role": "ADMIN",
         },
     )
@@ -54,6 +55,7 @@ def test_operator_diagnostics_and_live_account_state(client):
             "username": "operator",
             "email": "operator@example.test",
             "password": "operator-password-123",
+            "must_change_password": False,
             "role": "OPERATOR",
         },
     ).json()

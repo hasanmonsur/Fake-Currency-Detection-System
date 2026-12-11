@@ -17,6 +17,7 @@ from ..application.authentication import AuthenticationService, ReviewService
 from ..application.models import ModelService
 from ..application.registry import RegistryService
 from ..application.sync import SyncService
+from ..application.users import UserManagementService
 from ..config import Settings, get_settings
 from ..domain.decision import DecisionEngine
 from ..infrastructure.db.uow import SqlUnitOfWork
@@ -37,6 +38,12 @@ def uow_factory_provider(
     factory: Annotated[sessionmaker, Depends(session_factory_provider)],
 ) -> Callable[[], SqlUnitOfWork]:
     return lambda: SqlUnitOfWork(factory)
+
+
+def user_management_service(
+    uow_factory: Annotated[Callable[[], SqlUnitOfWork], Depends(uow_factory_provider)],
+) -> UserManagementService:
+    return UserManagementService(uow_factory)
 
 
 def evidence_store_provider(
@@ -197,6 +204,7 @@ def sync_service(
 
 
 async def get_current_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
     auth: Annotated[AuthService, Depends(auth_service)],
 ) -> object:
@@ -219,16 +227,23 @@ async def get_current_user(
         user = uow.users.get(claims["sub"])
         if user is None or not user.active:
             raise HTTPException(status_code=401, detail="user is no longer active")
+        if claims.get("ver", 0) != user.auth_version:
+            raise HTTPException(status_code=401, detail="session has been revoked")
+        if user.must_change_password and request.url.path not in (
+            "/api/v1/auth/me",
+            "/api/v1/auth/password",
+        ):
+            raise HTTPException(status_code=403, detail="password change required")
         return user
 
 
-def require_role(allowed: tuple[str, ...]):
+def require_permission(*required: str):
+    """Authorize from the current database role, never from caller-supplied claims."""
+    from ..infrastructure.security.rbac import permissions_for
+
     def checker(user: Annotated[object, Depends(get_current_user)]) -> object:
-        if getattr(user, "role", None) not in allowed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"role {getattr(user, 'role', '?')!r} not authorised",
-            )
+        if not set(required).issubset(permissions_for(user.role)):
+            raise HTTPException(status_code=403, detail="permission denied")
         return user
 
     return checker

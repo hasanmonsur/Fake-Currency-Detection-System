@@ -19,14 +19,15 @@
     <label for="username">Username</label><input id="username" autocomplete="username" @bind="username" required />
     <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" @bind="password" required />
     <button class="primary" type="submit" disabled="@busy">@(busy ? "Signing in…" : "Continue to workspace →")</button></form>
+    <BankNoteAI.Portal.Components.Administration.TestingLogins OnSignedIn="TestingSignedIn" />
 }
 else
 {
     <div class="toolbar"><span>@Api.Role · @Api.Username</span><button @onclick="Refresh" disabled="@busy">@(busy ? "Loading…" : "Refresh")</button></div>
     @if (tab == "Overview")
     {
-        <div class="metrics">@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN" })
-        { <article class="panel"><p class="eyebrow">@result</p><strong>@(data?["counts"]?[result]?.ToString() ?? "0")</strong><small>Last 24 hours</small></article> }</div>
+        <div class="panel table-wrap"><h2>Decision activity · last 24 hours</h2><table><thead><tr><th scope="col">Outcome</th><th scope="col">Decisions</th></tr></thead><tbody>@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
+        { <tr><td><span class="badge">@result</span></td><td>@(data?["counts"]?[result]?.ToString() ?? "0")</td></tr> }</tbody></table></div>
         <div class="panel"><h2>Keep the evidence complete.</h2><p>A decision depends on the configured mandatory features and capture channels. Missing evidence requires review or another capture.</p><p>Pending synchronization: <b>@(data?["pending_sync"]?.ToString() ?? "—")</b></p></div>
     }
     else if (tab == "Analyze")
@@ -35,7 +36,7 @@ else
         <label for="profile">Currency profile</label><select id="profile" @bind="profile">@foreach (var p in profiles) { <option value="@p">@p</option> }</select>
         <label for="capture">RGB front image</label><InputFile id="capture" OnChange="ChooseFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
         <button class="primary" disabled="@(busy || file is null || profile.Length == 0)" @onclick="Analyze">Analyze evidence →</button></div>
-        @if (analysis is not null) { <div class="panel"><h2>Result: @analysis["result"]</h2><p>Decision @analysis["id"]</p><pre>@analysis.ToJsonString(new() { WriteIndented = true })</pre></div> }
+        @if (analysis is not null) { <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="analysis" /> }
     }
     else if (tab == "Decisions")
     {
@@ -44,24 +45,32 @@ else
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded yet.</p> }</div>
         @if (selected is not null)
         {
-            <div class="panel"><h2>Decision @Short(selected["id"])</h2><pre>@selected.ToJsonString(new() { WriteIndented = true })</pre>
-            @if (Api.Role is "ADMIN" or "SUPERVISOR")
-            { <label>Disposition</label><select @bind="outcome">@foreach (var value in Outcomes) { <option>@value</option> }</select><label>Review comment</label><textarea @bind="comment"></textarea><button class="primary" disabled="@busy" @onclick="Review">Submit review</button> }</div>
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" />
+            @if (Api.Can("decision:review") && selected["reviewed_at"] is null && (selected["result"]?.ToString() is "REVIEW" or "SUSPECT"))
+            { <div class="panel"><h2>Review decision @Short(selected["id"])</h2><label for="review-outcome">Disposition</label><select id="review-outcome" @bind="outcome">@foreach (var value in Outcomes) { <option>@value</option> }</select><label for="review-comment">Review comment</label><textarea id="review-comment" @bind="comment" @bind:event="oninput"></textarea><button class="primary" disabled="@(busy || comment.Trim().Length < 5)" @onclick="Review">Submit review</button></div> }
         }
     }
     else if (tab == "Approvals")
     {
         <div class="panel"><h2>Maker-checker queue</h2><p>A different administrator must approve each proposed change.</p>
-        @foreach (var row in Rows)
-        { <article class="approval"><div><b>@row["kind"]</b><p>@row["resource_id"] · @row["status"]</p><small>Maker @row["maker_id"]</small></div>
-            @if (row["status"]?.ToString() == "PENDING" && Api.Role == "ADMIN")
-            { <button disabled="@busy" @onclick="() => Decide(row, true)">Approve</button><button disabled="@busy" @onclick="() => Decide(row, false)">Reject</button> }</article> }
-        <label>Approval / rejection comment</label><textarea @bind="approvalComment"></textarea>@if (!Rows.Any()) { <p class="empty">No change requests.</p> }</div>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Change</th><th scope="col">Resource</th><th scope="col">Status</th><th scope="col">Maker</th><th scope="col">Checker</th><th scope="col">Actions</th></tr></thead><tbody>@foreach (var row in Rows)
+        { <tr><td>@row["kind"]</td><td>@row["resource_id"]</td><td><span class="badge">@row["status"]</span></td><td>@row["maker_id"]</td><td>@(row["checker_id"]?.ToString() ?? "—")</td><td>
+            @if (row["status"]?.ToString() == "PENDING" && Api.Can("registry:approve") && row["maker_id"]?.ToString() != Api.Id)
+            { <button disabled="@busy" @onclick="() => Decide(row, true)">Approve</button><button disabled="@(busy || string.IsNullOrWhiteSpace(approvalComment))" @onclick="() => Decide(row, false)">Reject</button> }
+            else if (row["status"]?.ToString() == "PENDING") { <span>Awaiting another administrator</span> }</td></tr> }</tbody></table></div>
+        @if (Api.Can("registry:approve")) { <label for="approval-comment">Approval / rejection comment</label><textarea id="approval-comment" @bind="approvalComment" @bind:event="oninput"></textarea> }@if (!Rows.Any()) { <p class="empty">No change requests.</p> }</div>
+    }
+    else if (tab == "Users & access" && Api.Can("user:manage"))
+    {
+        <BankNoteAI.Portal.Components.Administration.UsersAccess OnSessionEnded="SignOut" />
+    }
+    else if (tab == "My account")
+    {
+        <BankNoteAI.Portal.Components.Administration.AccountSettings OnChanged="Refresh" />
     }
     else
     {
-        <div class="panel"><h2>@tab registry</h2>@if (!Rows.Any()) { <p class="empty">No records available.</p> }
-        @foreach (var row in Rows) { <pre>@row.ToJsonString(new() { WriteIndented = true })</pre> }</div>
+        <BankNoteAI.Portal.Components.Tables.RecordTable Title="@tab" Kind="@tab" Items="Rows" />
     }
 }
 </section></main></div>
@@ -73,21 +82,27 @@ else
     JsonNode? data, analysis, selected;
     IBrowserFile? file;
     List<string> profiles = [];
-    string[] Tabs => !Api.SignedIn ? [] : Api.Role switch {
-        "ADMIN" => ["Overview", "Analyze", "Decisions", "Approvals", "Profiles", "Devices", "Models", "Audit"],
-        "SUPERVISOR" => ["Overview", "Analyze", "Decisions", "Profiles", "Devices", "Models", "Audit"],
-        "AUDITOR" => ["Overview", "Decisions", "Approvals", "Profiles", "Devices", "Models", "Audit"],
-        _ => ["Analyze", "Decisions", "Profiles", "Devices", "Models"] };
+    (string Label, string Permission)[] Sections = [
+        ("Overview", "dashboard:read"), ("Analyze", "decision:create"),
+        ("Decisions", "decision:read"), ("Approvals", "approval:read"),
+        ("Profiles", "registry:read"), ("Devices", "device:read"),
+        ("Models", "model:read"), ("Audit", "audit:read"), ("Users & access", "user:manage") ];
+    string[] Tabs => !Api.SignedIn ? [] : Api.MustChangePassword ? ["My account"] :
+        Sections.Where(s => Api.Can(s.Permission)).Select(s => s.Label).Append("My account").ToArray();
     string[] Outcomes = ["CONFIRMED_GENUINE", "CONFIRMED_COUNTERFEIT", "ESCALATED_TO_BRANCH", "RETURNED_FOR_RESCAN"];
     IEnumerable<JsonNode> Rows => ((data is JsonArray a ? a : data?["items"] as JsonArray) ?? []).OfType<JsonNode>();
     string Short(JsonNode? value) => value?.ToString() is string s ? s[..Math.Min(10, s.Length)] : "—";
-    async Task Run(Func<Task> action) { busy = true; error = null; try { await action(); } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
-    async Task SignIn() => await Run(async () => { await Api.Login(username, password); password = ""; tab = Api.Role is "OPERATOR" or "SERVICE" ? "Analyze" : "Overview"; await Load(); });
+    async Task Run(Func<Task> action) { busy = true; error = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = null; error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
+    async Task SignIn() => await Run(async () => { await Api.Login(username, password); password = ""; tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
+    async Task TestingSignedIn() => await Run(async () => { tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
     async Task SignOut() => await Run(async () => { await Api.Logout(); data = analysis = selected = null; });
     async Task Switch(string value) { tab = value; selected = null; await Refresh(); }
     async Task Refresh() => await Run(Load);
     async Task Load() {
         data = null;
+        await Api.RefreshIdentity();
+        if (!Tabs.Contains(tab)) tab = Tabs.FirstOrDefault() ?? "My account";
+        if (tab is "Users & access" or "My account") return;
         if (tab == "Analyze") {
             var list = await Api.Get("api/v1/registry/profiles");
             profiles = list.AsArray().Select(p => p!["key"]!.ToString()).ToList(); profile = profiles.FirstOrDefault() ?? "";

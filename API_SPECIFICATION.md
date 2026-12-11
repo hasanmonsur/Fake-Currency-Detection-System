@@ -5,7 +5,7 @@ The generated `backend/openapi.json` describes exact request and response fields
 | Prefix | Operations |
 |---|---|
 | /api/v1/auth | Bootstrap first admin, login, rotate refresh, logout, current user |
-| /api/v1/users | Admin-only account listing and creation |
+| /api/v1/users | Admin directory search/filter/pagination; role catalogue; creation/detail/update; password reset and session revocation |
 | /api/v1/decisions | Analyze multipart RGB image, list/filter/page, detail, dashboard, supervisor review |
 | /api/v1/captures | Start device-authenticated session; upload channel frames; complete; analyze |
 | /api/v1/registry | List profile summaries; authorized detail; propose version changes |
@@ -20,3 +20,9 @@ Analyze accepts query `profile_key` and multipart `file`. Uploads are bounded be
 Model registration accepts multipart `manifest` and `artifact`, with query `signature` containing the Ed25519 signature over canonical manifest JSON excluding `signature`. Manifest must bind `artifact_sha256`. Registration creates an approval. `/models/activate/{model_id}` uses the same checker workflow as `/approvals/{id}/decide`.
 
 Sync delivery sends `Idempotency-Key`. Receiver persists payload/digest and returns success for identical retries; a key reused with a different sender/payload returns 409. The receiver stores events for downstream processing; it does not automatically merge them into local decision records.
+
+User directory GET returns `{items, total, limit, offset}` with optional `search`, `role` and `active` filters. POST defaults `must_change_password` to true. PATCH `/{id}` accepts only `email`, `role` and `active`; explicit null/unknown fields are rejected. Usernames are immutable, creation normalizes usernames/emails, and duplicates are checked case-insensitively. Account changes are audited; credentials/hashes are never included in user responses or audit payloads. New/reset passwords require 12–128 characters.
+
+POST `/users/{id}/password` resets another user's password and forces a change at next sign-in. POST `/users/{id}/revoke-sessions` invalidates all sessions. POST `/auth/password` requires `current_password` and `new_password`, invalidates other tokens and returns a new token pair. `/auth/me` returns the current role, permission set, contact metadata and password-change requirement. A forced-change session may only access `/auth/me`, `/auth/password`, refresh and logout until the password is changed.
+
+All protected routes use the central permission catalogue. Role/status/password/session-revocation updates increment an account token version and revoke refresh records; both access and refresh checks reject stale versions. Permission denial is 403, revoked/inactive sessions 401, missing users 404, duplicate accounts 409 and account-policy violations 400. JWT role/permission claims do not override the current database account.
