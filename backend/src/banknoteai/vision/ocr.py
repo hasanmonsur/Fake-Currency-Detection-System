@@ -286,7 +286,7 @@ def _rapidocr_passes(image_bgr: np.ndarray) -> list[dict[str, Any]]:
                 }
             )
     # CLAHE contrast pass helps faded/low-contrast print on small images.
-    if width < 1600:
+    if width < 1200:
         try:  # pragma: no cover - depends on the optional OCR runtime/models
             gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
             clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
@@ -307,7 +307,9 @@ def _rapidocr_passes(image_bgr: np.ndarray) -> list[dict[str, Any]]:
             pass
     # Tile passes: serial/denomination print is small; OCR'ing overlapping
     # upscaled tiles gives the consensus pool independent reads of each region.
-    if width < 1200:
+    # Only needed when the whole frame is small — larger scans resolve glyphs
+    # in the standard scale passes.
+    if width < 500:
         try:  # pragma: no cover - depends on the optional OCR runtime/models
             height = image_bgr.shape[0]
             tile_w, tile_h = max(width // 2, 16), max(height // 2, 16)
@@ -337,7 +339,7 @@ def _rapidocr_passes(image_bgr: np.ndarray) -> list[dict[str, Any]]:
             pass
     # Corner passes: denomination numerals live in the corners and are tiny on
     # web-sized fixtures; dedicated upscaled corner crops give them clean reads.
-    if width < 1200:
+    if width < 800:
         try:  # pragma: no cover - depends on the optional OCR runtime/models
             height = image_bgr.shape[0]
             cw, ch = max(width // 3, 16), max(height // 3, 16)
@@ -399,7 +401,7 @@ def _easyocr_lines(image_bgr: np.ndarray) -> list[dict[str, Any]]:
     _collect(image_bgr, 0.0, 0.0, 2.0 if image_bgr.shape[1] < 800 else 1.0)
     # Half-image passes at higher magnification: serial/denomination print is
     # small; the bn recognizer needs glyphs it can actually resolve.
-    if image_bgr.shape[1] < 1200:
+    if image_bgr.shape[1] < 500:
         height = image_bgr.shape[0]
         _collect(image_bgr[height // 2 :], 0.0, height / 2.0, 3.0)
         _collect(image_bgr[: height // 2], 0.0, 0.0, 3.0)

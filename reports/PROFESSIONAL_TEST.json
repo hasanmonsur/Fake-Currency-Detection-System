@@ -1,0 +1,681 @@
+{
+  "scope": "End-to-end system behaviour test on unlabeled fixture images (no authenticity labels)",
+  "base_url": "http://127.0.0.1:8000",
+  "profile_tested": "INR:500:2016",
+  "checks": {
+    "health_ok": true,
+    "admin_login": true,
+    "ocr_all_images": true,
+    "analyze_all_images": true,
+    "no_pass_in_screening_mode": true,
+    "audit_chain_intact": true
+  },
+  "all_checks_passed": true,
+  "images": [
+    {
+      "file": "100-2.jpg",
+      "sha256": "f307342014d9b0157d98306938bf16e5fa3f00a53d9129571bc44f671b70db89",
+      "bytes": 10895,
+      "width": 307,
+      "height": 136,
+      "ocr": {
+        "status": 200,
+        "latency_ms": 47924,
+        "engine": "easyocr(bn,en)+rapidocr",
+        "lines": [
+          {
+            "text": "SO0",
+            "engine": "rapidocr",
+            "confidence": 0.6027,
+            "agreement": 3
+          },
+          {
+            "text": "ANK",
+            "engine": "rapidocr",
+            "confidence": 0.9151,
+            "agreement": 1
+          },
+          {
+            "text": "ADESHIBA",
+            "engine": "rapidocr",
+            "confidence": 0.9782,
+            "agreement": 2
+          },
+          {
+            "text": "0000000",
+            "engine": "rapidocr",
+            "confidence": 0.9956,
+            "agreement": 6
+          },
+          {
+            "text": "একশত টাকা",
+            "engine": "easyocr",
+            "confidence": 0.9303,
+            "agreement": 2
+          },
+          {
+            "text": "৮১০০",
+            "engine": "easyocr",
+            "confidence": 0.7058,
+            "agreement": 2
+          }
+        ],
+        "serial_candidates": [
+          "0000000"
+        ],
+        "denominations": [
+          {
+            "raw": "8100",
+            "suggested": 100,
+            "exact": false
+          }
+        ]
+      },
+      "analysis": {
+        "status": 201,
+        "latency_ms": 6047,
+        "result": "RESCAN",
+        "evidence_score": 0.298148,
+        "reasons": [
+          "INSUFFICIENT_IMAGE_QUALITY"
+        ],
+        "feature_statuses": {
+          "reference.feature_1": "INCONCLUSIVE",
+          "reference.feature_2": "INCONCLUSIVE",
+          "reference.feature_3": "INCONCLUSIVE",
+          "reference.feature_4": "FAIL",
+          "reference.feature_5": "INCONCLUSIVE",
+          "reference.feature_6": "INCONCLUSIVE",
+          "reference.feature_7": "INCONCLUSIVE",
+          "ink.bleed_left": "INCONCLUSIVE",
+          "ink.bleed_right": "INCONCLUSIVE",
+          "serial.panel": "FAIL",
+          "serial.format": "INCONCLUSIVE",
+          "classifier.denomination": "INCONCLUSIVE",
+          "anomaly.unseen": "INCONCLUSIVE"
+        },
+        "classifier": "classifier predicted genuine (0.501); expected INR_500_2016",
+        "anomaly": "experimental anomaly score 0.147 (threshold <= 0.60); calibrated decision uncertainty has not been validated"
+      }
+    },
+    {
+      "file": "500-taka-banknote.png",
+      "sha256": "202e0fbe7de665ff34a4d1b95dc29e7d64cab378fa8f7ca16c978732e247bdcf",
+      "bytes": 5858,
+      "width": 236,
+      "height": 145,
+      "ocr": {
+        "status": 200,
+        "latency_ms": 39804,
+        "engine": "easyocr(bn,en)+rapidocr",
+        "lines": [
+          {
+            "text": "পাচশত টাকা",
+            "engine": "easyocr",
+            "confidence": 0.9818,
+            "agreement": 1
+          },
+          {
+            "text": "1800",
+            "engine": "rapidocr",
+            "confidence": 0.6489,
+            "agreement": 2
+          },
+          {
+            "text": "71359147",
+            "engine": "rapidocr",
+            "confidence": 0.9196,
+            "agreement": 2
+          }
+        ],
+        "serial_candidates": [
+          "71359147",
+          "1359147"
+        ],
+        "denominations": []
+      },
+      "analysis": {
+        "status": 201,
+        "latency_ms": 5077,
+        "result": "RESCAN",
+        "evidence_score": 0.259259,
+        "reasons": [
+          "INSUFFICIENT_IMAGE_QUALITY"
+        ],
+        "feature_statuses": {
+          "reference.feature_1": "INCONCLUSIVE",
+          "reference.feature_2": "INCONCLUSIVE",
+          "reference.feature_3": "INCONCLUSIVE",
+          "reference.feature_4": "INCONCLUSIVE",
+          "reference.feature_5": "FAIL",
+          "reference.feature_6": "INCONCLUSIVE",
+          "reference.feature_7": "INCONCLUSIVE",
+          "ink.bleed_left": "INCONCLUSIVE",
+          "ink.bleed_right": "FAIL",
+          "serial.panel": "FAIL",
+          "serial.format": "INCONCLUSIVE",
+          "classifier.denomination": "INCONCLUSIVE",
+          "anomaly.unseen": "INCONCLUSIVE"
+        },
+        "classifier": "classifier predicted genuine (0.501); expected INR_500_2016",
+        "anomaly": "experimental anomaly score 0.147 (threshold <= 0.60); calibrated decision uncertainty has not been validated"
+      }
+    },
+    {
+      "file": "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg",
+      "sha256": "a9ad1855d8be019df001b0fcc7d7e95e17aec26066f57f7b53fb74e124d24463",
+      "bytes": 282789,
+      "width": 1014,
+      "height": 900,
+      "ocr": {
+        "status": 200,
+        "latency_ms": 36586,
+        "engine": "easyocr(bn,en)+rapidocr",
+        "lines": [
+          {
+            "text": "১০০০",
+            "engine": "easyocr",
+            "confidence": 0.8839,
+            "agreement": 1
+          },
+          {
+            "text": "ব ৫৮২৬৬৩৬",
+            "engine": "easyocr",
+            "confidence": 0.8317,
+            "agreement": 1
+          },
+          {
+            "text": "ADESHE",
+            "engine": "rapidocr",
+            "confidence": 0.9756,
+            "agreement": 1
+          },
+          {
+            "text": "9",
+            "engine": "easyocr",
+            "confidence": 0.9929,
+            "agreement": 1
+          },
+          {
+            "text": "গভনর",
+            "engine": "easyocr",
+            "confidence": 0.9925,
+            "agreement": 1
+          },
+          {
+            "text": "tSO00",
+            "engine": "rapidocr",
+            "confidence": 0.6577,
+            "agreement": 2
+          },
+          {
+            "text": "BANGLADESH BANK",
+            "engine": "rapidocr",
+            "confidence": 0.9533,
+            "agreement": 1
+          },
+          {
+            "text": "ONETHOUSANDTAKA",
+            "engine": "rapidocr",
+            "confidence": 0.9909,
+            "agreement": 2
+          },
+          {
+            "text": "2020",
+            "engine": "rapidocr",
+            "confidence": 0.997,
+            "agreement": 1
+          },
+          {
+            "text": "?8",
+            "engine": "easyocr",
+            "confidence": 0.7807,
+            "agreement": 1
+          }
+        ],
+        "serial_candidates": [
+          "5826636"
+        ],
+        "denominations": [
+          {
+            "raw": "1000",
+            "suggested": 1000,
+            "exact": true
+          },
+          {
+            "raw": "2020",
+            "suggested": 200,
+            "exact": false
+          }
+        ]
+      },
+      "analysis": {
+        "status": 201,
+        "latency_ms": 7211,
+        "result": "SUSPECT",
+        "evidence_score": 0.259259,
+        "reasons": [
+          "MANDATORY_EVIDENCE_FAILED"
+        ],
+        "feature_statuses": {
+          "reference.feature_1": "INCONCLUSIVE",
+          "reference.feature_2": "INCONCLUSIVE",
+          "reference.feature_3": "INCONCLUSIVE",
+          "reference.feature_4": "FAIL",
+          "reference.feature_5": "INCONCLUSIVE",
+          "reference.feature_6": "INCONCLUSIVE",
+          "reference.feature_7": "INCONCLUSIVE",
+          "ink.bleed_left": "INCONCLUSIVE",
+          "ink.bleed_right": "FAIL",
+          "serial.panel": "FAIL",
+          "serial.format": "INCONCLUSIVE",
+          "classifier.denomination": "INCONCLUSIVE",
+          "anomaly.unseen": "INCONCLUSIVE"
+        },
+        "classifier": "classifier predicted genuine (0.501); expected INR_500_2016",
+        "anomaly": "experimental anomaly score 0.147 (threshold <= 0.60); calibrated decision uncertainty has not been validated"
+      }
+    },
+    {
+      "file": "images (1).jpeg",
+      "sha256": "0073723dcd9bbb271567fabb6d6cc48f2593273852a913315a86c92daf209ea4",
+      "bytes": 9888,
+      "width": 236,
+      "height": 213,
+      "ocr": {
+        "status": 200,
+        "latency_ms": 33326,
+        "engine": "rapidocr",
+        "lines": [
+          {
+            "text": "8000",
+            "engine": "rapidocr",
+            "confidence": 0.8477,
+            "agreement": 2
+          },
+          {
+            "text": "85000",
+            "engine": "rapidocr",
+            "confidence": 0.7095,
+            "agreement": 4
+          },
+          {
+            "text": "S000",
+            "engine": "rapidocr",
+            "confidence": 0.8638,
+            "agreement": 3
+          },
+          {
+            "text": "1000",
+            "engine": "rapidocr",
+            "confidence": 0.9961,
+            "agreement": 7
+          }
+        ],
+        "serial_candidates": [
+          "85000"
+        ],
+        "denominations": [
+          {
+            "raw": "8000",
+            "suggested": 1000,
+            "exact": false
+          },
+          {
+            "raw": "1000",
+            "suggested": 1000,
+            "exact": true
+          }
+        ]
+      },
+      "analysis": {
+        "status": 201,
+        "latency_ms": 6529,
+        "result": "RESCAN",
+        "evidence_score": 0.298148,
+        "reasons": [
+          "INSUFFICIENT_IMAGE_QUALITY"
+        ],
+        "feature_statuses": {
+          "reference.feature_1": "INCONCLUSIVE",
+          "reference.feature_2": "INCONCLUSIVE",
+          "reference.feature_3": "INCONCLUSIVE",
+          "reference.feature_4": "FAIL",
+          "reference.feature_5": "INCONCLUSIVE",
+          "reference.feature_6": "INCONCLUSIVE",
+          "reference.feature_7": "INCONCLUSIVE",
+          "ink.bleed_left": "INCONCLUSIVE",
+          "ink.bleed_right": "INCONCLUSIVE",
+          "serial.panel": "FAIL",
+          "serial.format": "INCONCLUSIVE",
+          "classifier.denomination": "INCONCLUSIVE",
+          "anomaly.unseen": "INCONCLUSIVE"
+        },
+        "classifier": "classifier predicted genuine (0.501); expected INR_500_2016",
+        "anomaly": "experimental anomaly score 0.147 (threshold <= 0.60); calibrated decision uncertainty has not been validated"
+      }
+    },
+    {
+      "file": "images (2).jpeg",
+      "sha256": "ae00b2c81b8f71292b8f0a6387ce9a2d51829068a542a8fe7105f0fd7818cb4b",
+      "bytes": 8532,
+      "width": 305,
+      "height": 135,
+      "ocr": {
+        "status": 200,
+        "latency_ms": 47458,
+        "engine": "easyocr(bn,en)+rapidocr",
+        "lines": [
+          {
+            "text": "So00",
+            "engine": "rapidocr",
+            "confidence": 0.7677,
+            "agreement": 3
+          },
+          {
+            "text": "1000",
+            "engine": "rapidocr",
+            "confidence": 0.9722,
+            "agreement": 1
+          },
+          {
+            "text": "00",
+            "engine": "easyocr",
+            "confidence": 0.7507,
+            "agreement": 1
+          },
+          {
+            "text": "0000000",
+            "engine": "rapidocr",
+            "confidence": 0.9956,
+            "agreement": 4
+          },
+          {
+            "text": "440000000",
+            "engine": "rapidocr",
+            "confidence": 0.9319,
+            "agreement": 3
+          }
+        ],
+        "serial_candidates": [
+          "0000000",
+          "440000000",
+          "000000"
+        ],
+        "denominations": [
+          {
+            "raw": "1000",
+            "suggested": 1000,
+            "exact": true
+          }
+        ]
+      },
+      "analysis": {
+        "status": 201,
+        "latency_ms": 5670,
+        "result": "RESCAN",
+        "evidence_score": 0.372222,
+        "reasons": [
+          "INSUFFICIENT_IMAGE_QUALITY"
+        ],
+        "feature_statuses": {
+          "reference.feature_1": "INCONCLUSIVE",
+          "reference.feature_2": "INCONCLUSIVE",
+          "reference.feature_3": "INCONCLUSIVE",
+          "reference.feature_4": "PASS",
+          "reference.feature_5": "INCONCLUSIVE",
+          "reference.feature_6": "INCONCLUSIVE",
+          "reference.feature_7": "INCONCLUSIVE",
+          "ink.bleed_left": "INCONCLUSIVE",
+          "ink.bleed_right": "INCONCLUSIVE",
+          "serial.panel": "FAIL",
+          "serial.format": "INCONCLUSIVE",
+          "classifier.denomination": "INCONCLUSIVE",
+          "anomaly.unseen": "INCONCLUSIVE"
+        },
+        "classifier": "classifier predicted genuine (0.501); expected INR_500_2016",
+        "anomaly": "experimental anomaly score 0.147 (threshold <= 0.60); calibrated decision uncertainty has not been validated"
+      }
+    },
+    {
+      "file": "images.jpeg",
+      "sha256": "def7ff2bc0c4eabb6432714ea381b6bfdc2797b983bbc183629154c15135806d",
+      "bytes": 8939,
+      "width": 335,
+      "height": 150,
+      "ocr": {
+        "status": 200,
+        "latency_ms": 55499,
+        "engine": "rapidocr",
+        "lines": [
+          {
+            "text": "1000",
+            "engine": "rapidocr",
+            "confidence": 0.8419,
+            "agreement": 1
+          },
+          {
+            "text": "1379680",
+            "engine": "rapidocr",
+            "confidence": 0.9941,
+            "agreement": 2
+          }
+        ],
+        "serial_candidates": [
+          "1379680"
+        ],
+        "denominations": [
+          {
+            "raw": "1000",
+            "suggested": 1000,
+            "exact": true
+          }
+        ]
+      },
+      "analysis": {
+        "status": 201,
+        "latency_ms": 5587,
+        "result": "RESCAN",
+        "evidence_score": 0.324074,
+        "reasons": [
+          "INSUFFICIENT_IMAGE_QUALITY"
+        ],
+        "feature_statuses": {
+          "reference.feature_1": "INCONCLUSIVE",
+          "reference.feature_2": "INCONCLUSIVE",
+          "reference.feature_3": "INCONCLUSIVE",
+          "reference.feature_4": "INCONCLUSIVE",
+          "reference.feature_5": "INCONCLUSIVE",
+          "reference.feature_6": "INCONCLUSIVE",
+          "reference.feature_7": "INCONCLUSIVE",
+          "ink.bleed_left": "INCONCLUSIVE",
+          "ink.bleed_right": "INCONCLUSIVE",
+          "serial.panel": "FAIL",
+          "serial.format": "INCONCLUSIVE",
+          "classifier.denomination": "INCONCLUSIVE",
+          "anomaly.unseen": "INCONCLUSIVE"
+        },
+        "classifier": "classifier predicted genuine (0.501); expected INR_500_2016",
+        "anomaly": "experimental anomaly score 0.147 (threshold <= 0.60); calibrated decision uncertainty has not been validated"
+      }
+    },
+    {
+      "file": "mqdefault.jpg",
+      "sha256": "a8e181a9f6a312a83d31ee9fb447d91d76fa54db4d3d49bb50cde913983f5091",
+      "bytes": 14546,
+      "width": 320,
+      "height": 180,
+      "ocr": {
+        "status": 200,
+        "latency_ms": 52007,
+        "engine": "rapidocr",
+        "lines": [
+          {
+            "text": "05600090",
+            "engine": "rapidocr",
+            "confidence": 0.7414,
+            "agreement": 3
+          },
+          {
+            "text": "01000",
+            "engine": "rapidocr",
+            "confidence": 0.9584,
+            "agreement": 2
+          },
+          {
+            "text": "06655373",
+            "engine": "rapidocr",
+            "confidence": 0.9012,
+            "agreement": 1
+          }
+        ],
+        "serial_candidates": [
+          "05600090",
+          "01000",
+          "06655373",
+          "6658373"
+        ],
+        "denominations": [
+          {
+            "raw": "01000",
+            "suggested": 1000,
+            "exact": true
+          }
+        ]
+      },
+      "analysis": {
+        "status": 201,
+        "latency_ms": 4778,
+        "result": "RESCAN",
+        "evidence_score": 0.324074,
+        "reasons": [
+          "INSUFFICIENT_IMAGE_QUALITY"
+        ],
+        "feature_statuses": {
+          "reference.feature_1": "INCONCLUSIVE",
+          "reference.feature_2": "INCONCLUSIVE",
+          "reference.feature_3": "INCONCLUSIVE",
+          "reference.feature_4": "INCONCLUSIVE",
+          "reference.feature_5": "INCONCLUSIVE",
+          "reference.feature_6": "INCONCLUSIVE",
+          "reference.feature_7": "INCONCLUSIVE",
+          "ink.bleed_left": "INCONCLUSIVE",
+          "ink.bleed_right": "INCONCLUSIVE",
+          "serial.panel": "FAIL",
+          "serial.format": "INCONCLUSIVE",
+          "classifier.denomination": "INCONCLUSIVE",
+          "anomaly.unseen": "INCONCLUSIVE"
+        },
+        "classifier": "classifier predicted genuine (0.501); expected INR_500_2016",
+        "anomaly": "experimental anomaly score 0.147 (threshold <= 0.60); calibrated decision uncertainty has not been validated"
+      }
+    },
+    {
+      "file": "photo217302.jpeg",
+      "sha256": "f00f2d09092a3faf7fca2799a4ca56ce89f4c37354acd9b333327c4637b81fcf",
+      "bytes": 183533,
+      "width": 600,
+      "height": 552,
+      "ocr": {
+        "status": 200,
+        "latency_ms": 40160,
+        "engine": "rapidocr",
+        "lines": [
+          {
+            "text": "SOOO",
+            "engine": "rapidocr",
+            "confidence": 0.7232,
+            "agreement": 4
+          },
+          {
+            "text": "1000",
+            "engine": "rapidocr",
+            "confidence": 0.9993,
+            "agreement": 3
+          },
+          {
+            "text": "SOOO ONETHOUSANDTNKA",
+            "engine": "rapidocr",
+            "confidence": 0.9338,
+            "agreement": 1
+          },
+          {
+            "text": "100",
+            "engine": "rapidocr",
+            "confidence": 0.7566,
+            "agreement": 2
+          },
+          {
+            "text": "BANGLADESH BANK",
+            "engine": "rapidocr",
+            "confidence": 0.9577,
+            "agreement": 2
+          },
+          {
+            "text": "GLA",
+            "engine": "rapidocr",
+            "confidence": 0.8802,
+            "agreement": 1
+          },
+          {
+            "text": "91000",
+            "engine": "rapidocr",
+            "confidence": 0.839,
+            "agreement": 3
+          }
+        ],
+        "serial_candidates": [
+          "91000"
+        ],
+        "denominations": [
+          {
+            "raw": "1000",
+            "suggested": 1000,
+            "exact": true
+          },
+          {
+            "raw": "100",
+            "suggested": 100,
+            "exact": true
+          },
+          {
+            "raw": "91000",
+            "suggested": 1000,
+            "exact": false
+          }
+        ]
+      },
+      "analysis": {
+        "status": 201,
+        "latency_ms": 5783,
+        "result": "RESCAN",
+        "evidence_score": 0.324074,
+        "reasons": [
+          "INSUFFICIENT_IMAGE_QUALITY"
+        ],
+        "feature_statuses": {
+          "reference.feature_1": "INCONCLUSIVE",
+          "reference.feature_2": "INCONCLUSIVE",
+          "reference.feature_3": "INCONCLUSIVE",
+          "reference.feature_4": "INCONCLUSIVE",
+          "reference.feature_5": "INCONCLUSIVE",
+          "reference.feature_6": "INCONCLUSIVE",
+          "reference.feature_7": "INCONCLUSIVE",
+          "ink.bleed_left": "INCONCLUSIVE",
+          "ink.bleed_right": "INCONCLUSIVE",
+          "serial.panel": "FAIL",
+          "serial.format": "INCONCLUSIVE",
+          "classifier.denomination": "INCONCLUSIVE",
+          "anomaly.unseen": "INCONCLUSIVE"
+        },
+        "classifier": "classifier predicted genuine (0.501); expected INR_500_2016",
+        "anomaly": "experimental anomaly score 0.147 (threshold <= 0.60); calibrated decision uncertainty has not been validated"
+      }
+    }
+  ],
+  "limitations": [
+    "Fixtures are unlabeled web images without provenance; no detection accuracy is measurable",
+    "Screening mode never issues PASS by design (commercial authentication not qualified)",
+    "Denomination/serial expectations in the task description are operator observations, not ground truth labels"
+  ]
+}
