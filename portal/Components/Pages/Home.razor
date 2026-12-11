@@ -58,7 +58,7 @@ else
     else if (tab == "Analyze")
     {
         <div class="panel"><h2>@L("Analyze a capture")</h2><p>Upload an authorized RGB specimen. Profiles requiring other channels need the device capture API.</p>
-        <label for="profile">@L("Currency profile")</label><select id="profile" @bind="profile">@foreach (var p in profiles) { <option value="@p">@ProfileLabel(p)</option> }</select>
+        <label for="profile">@L("Currency profile")</label><select id="profile" @bind="profile">@foreach (var p in profiles) { <option value="@p">@p</option> }</select>
         @if (SelectedProfile() is JsonNode summary) { <p class="hint">@summary["code"] · denomination @summary["denomination"] · series @summary["series"] · profile version @summary["profile_version"]</p> }
         <label for="capture">@L("RGB front image")</label>
         <div class="dropzone"><InputFile id="capture" OnChange="ChooseFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
@@ -97,7 +97,7 @@ else
     else if (tab == "Learn")
     {
         <div class="panel"><h2>@L("Teach the model")</h2><p>Scan or upload a note, read its text with OCR, then teach the system the correct label. Saved samples export into a training dataset — a human always decides the label; OCR only suggests.</p>
-        <label for="learn-profile">@L("Currency profile")</label><select id="learn-profile" @bind="teachProfile">@foreach (var p in profiles) { <option value="@p">@ProfileLabel(p)</option> }</select>
+        <label for="learn-profile">@L("Currency profile")</label><select id="learn-profile" @bind="teachProfile">@foreach (var p in profiles) { <option value="@p">@p</option> }</select>
         <label for="learn-capture">@L("Note image")</label>
         <div class="dropzone"><InputFile id="learn-capture" OnChange="ChooseLearnFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
         <p>Drag &amp; drop a scanned note here, or click to browse.</p></div>
@@ -194,7 +194,7 @@ else
         </select></div><div><label for="decision-profile-filter">@L("Profile")</label>
         <select id="decision-profile-filter" @bind="decisionProfileFilter" @bind:after="Refresh">
             <option value="">All profiles</option>
-            @foreach (var p in profiles) { <option value="@p">@ProfileLabel(p)</option> }
+            @foreach (var p in profiles) { <option value="@p">@p</option> }
         </select></div>
         @if (Api.Can("decision:read:all")) { <div><label>@L("Export")</label><br /><button disabled="@busy" @onclick="ExportDecisions">@L("Download CSV")</button></div> }
         <p class="hint">Raw system codes are shown in each verdict's tooltip and details view.</p></div></div>
@@ -223,7 +223,7 @@ else
     {
         <div class="panel table-wrap"><h2>@L("Currency profiles")</h2><table><thead><tr><th scope="col">@L("Currency")</th><th scope="col">@L("Key")</th><th scope="col">@L("Version")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selectedProfileDetail?["key"]?.ToString() == row["key"]?.ToString() ? "row-selected" : "")"><td><strong>@row["code"] @row["denomination"]</strong> · series @row["series"]</td><td><span class="mono">@row["key"]</span></td><td>@row["profile_version"]</td><td><span class="badge @(Flag(row["enabled"]) ? "st-pass" : "st-unavailable")">@(Flag(row["enabled"]) ? "ENABLED" : "DISABLED")</span></td><td><button class="quiet" @onclick="() => LoadProfileDetailFor(row)">@L("Details")</button>
-            @if (Api.Can("registry:write")) { <button class="quiet" @onclick="() => EditProfile(row)">@L("Edit")</button> <button class="quiet" @onclick="() => ToggleProfileEnabled(row)">@(Flag(row["enabled"]) ? L("Disable") : L("Enable"))</button> }</td></tr> }
+            @if (Api.Can("registry:write")) { <button class="quiet" @onclick="() => EditProfile(row)">@L("Edit")</button> <button class="quiet" @onclick="() => ToggleProfileEnabled(row)">@(Flag(row["enabled"]) ? L("Disable") : L("Enable"))</button> <button class="quiet danger-btn" @onclick="() => DeleteProfile(row)">@L("Delete")</button> }</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No currency profiles registered.</p> }</div>
         @if (selectedProfileDetail is not null)
         {
@@ -451,6 +451,8 @@ else
         ["Details"] = "বিবরণ",
         ["Edit"] = "সম্পাদনা",
         ["Disable"] = "নিষ্ক্রিয় করুন",
+        ["Delete"] = "মুছে ফেলুন",
+        ["Delete profile permanently"] = "প্রোফাইল স্থায়ীভাবে মুছে ফেলুন",
         ["Enable"] = "সক্রিয় করুন",
         ["Propose a profile change"] = "প্রোফাইল পরিবর্তন প্রস্তাব করুন",
         ["Load selected profile as template"] = "নির্বাচিত প্রোফাইল টেমপ্লেট হিসেবে লোড করুন",
@@ -933,11 +935,6 @@ else
     void ClearFile() { file = null; fileError = null; previewUrl = null; cameraBytes = null; }
     string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.0} MB" : $"{bytes / 1024.0:0} KB";
     JsonNode? SelectedProfile() => profileSummaries.FirstOrDefault(p => p["key"]?.ToString() == profile);
-    string ProfileLabel(string key)
-    {
-        var summary = profileSummaries.FirstOrDefault(p => Text(p["key"]) == key);
-        return summary?["code"]?.ToString() == "INR" ? $"{key} (experimental reference)" : key;
-    }
     string BadgeClass(JsonNode? value) => "st-" + (value?.ToString()?.ToLowerInvariant() ?? "unknown");
     bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var flag) && flag;
     string Text(JsonNode? node) => node?.ToString() ?? "";
@@ -1044,6 +1041,14 @@ else
         notice = $"Profile {key} {(nowEnabled ? "disabled" : "enabled")}.";
         await Load();
     });
+    async Task DeleteProfile(JsonNode row) => await Run(async () => {
+        var key = Text(row["key"]);
+        var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", $"{L("Delete profile permanently")} {key}? Historical decisions keep their label; the profile can no longer be used for new analyses. This cannot be undone.");
+        if (!confirmed) return;
+        await Api.Delete($"api/v1/registry/profiles/{Uri.EscapeDataString(key)}");
+        notice = $"Profile {key} deleted permanently.";
+        await Load();
+    });
     async Task LoadProfileDetailFor(JsonNode row) => await LoadProfileDetail(Text(row["key"]));
     async Task LoadProfileDetail(string key) => await Run(async () => { selectedProfileDetail = await Api.Get($"api/v1/registry/profiles/{Uri.EscapeDataString(key)}"); });
     async Task LoadProfileJson() => await Run(async () => {
@@ -1122,7 +1127,7 @@ else
         var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", L("Clear ALL analysis decisions and teaching samples, then re-analyze the watch folder? This cannot be undone. Audit history is kept."));
         if (!confirmed) return;
         var result = await Api.Post("api/v1/system/reset-analysis", new { confirm = "RESET" });
-        notice = $"Analysis data cleared ({result["decisions_deleted"]} decisions, {result["learning_samples_deleted"]} samples). Re-running folder ingest…";
+        notice = $"Analysis data cleared ({result["decisions_deleted"]} decisions, {result["learning_samples_deleted"]} samples, {result["note_images_deleted"]} note images). Re-running folder ingest…";
         try { await Api.Post("api/v1/system/jobs/folder-ingest/run", new { }); } catch { }
         selected = null; replay = null; decisionImageUrl = null;
         await Load();

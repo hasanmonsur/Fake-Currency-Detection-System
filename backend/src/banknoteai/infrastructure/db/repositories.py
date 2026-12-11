@@ -151,6 +151,10 @@ class FrameRepository:
         self.session.flush()
         return frame
 
+    def shas(self) -> list[str]:
+        """Distinct evidence digests still referenced by capture frames."""
+        return list(self.session.scalars(select(CaptureFrame.sha256).distinct()).all())
+
 
 class EvidenceObjectRepository:
     def __init__(self, session: Session) -> None:
@@ -163,6 +167,19 @@ class EvidenceObjectRepository:
         self.session.add(obj)
         self.session.flush()
         return obj
+
+    def list_all(self) -> Sequence[EvidenceObject]:
+        return self.session.scalars(select(EvidenceObject)).all()
+
+    def delete_by_shas(self, shas: Sequence[str]) -> int:
+        values = list(shas)
+        if not values:
+            return 0
+        result = self.session.execute(
+            delete(EvidenceObject).where(EvidenceObject.sha256.in_(values))
+        )
+        self.session.flush()
+        return int(result.rowcount or 0)
 
 
 class DecisionRepository:
@@ -377,6 +394,14 @@ class CurrencyProfileRepository:
         self.session.add(record)
         self.session.flush()
         return record
+
+    def delete_by_key(self, key: str) -> bool:
+        record = self.by_key(key)
+        if record is None:
+            return False
+        self.session.delete(record)
+        self.session.flush()
+        return True
 
 
 class ModelVersionRepository:

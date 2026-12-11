@@ -117,7 +117,7 @@ def test_decision_replay_matches_and_detects_tampering(client):
     bootstrap(client)
     client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
     created = client.post(
-        "/api/v1/decisions/analyze?profile_key=INR:500:2016",
+        "/api/v1/decisions/analyze?profile_key=BDT:500:2023",
         files={"file": ("note.png", _solid_png(), "image/png")},
     )
     assert created.status_code == 201, created.text
@@ -154,11 +154,11 @@ def test_legacy_decision_without_context_is_not_replayable(client):
 
         record = DecisionRecord(
             operator_id=admin_id,
-            profile_key="INR:500:2016",
-            profile_version="1.0.0",
+            profile_key="BDT:500:2023",
+            profile_version="0.1.0",
             result="REVIEW",
             evidence_score=0.5,
-            policy_version="inr-500-2016/1.0.0",
+            policy_version="bdt-500-2023/0.1.0",
             reasons=[{"code": "MANDATORY_EVIDENCE_MISSING"}],
             evidence=[],
             quality={},
@@ -313,4 +313,31 @@ def test_profile_enable_disable_toggle(client):
         ).status_code
         == 404
     )
+    assert client.get("/api/v1/audit/verify").json()["ok"] is True
+
+
+def test_profile_delete_is_permanent_and_audited(client):
+    bootstrap(client)
+    client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+
+    # Legacy seeded payloads may lack schema_version; deletion must still work.
+    factory = client.app.state.session_factory
+    with factory() as session:
+        from banknoteai.infrastructure.db.models import CurrencyProfileRecord
+
+        record = session.query(CurrencyProfileRecord).filter_by(key="BDT:1000:2023").one()
+        payload = dict(record.payload)
+        payload.pop("schema_version", None)
+        record.payload = payload
+        session.commit()
+
+    deleted = client.delete("/api/v1/registry/profiles/BDT:1000:2023")
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["key"] == "BDT:1000:2023"
+    assert deleted.json()["enabled"] is False
+
+    assert client.get("/api/v1/registry/profiles/BDT:1000:2023").status_code == 404
+    keys = [p["key"] for p in client.get("/api/v1/registry/profiles").json()]
+    assert "BDT:1000:2023" not in keys
+    assert client.delete("/api/v1/registry/profiles/BDT:1000:2023").status_code == 404
     assert client.get("/api/v1/audit/verify").json()["ok"] is True

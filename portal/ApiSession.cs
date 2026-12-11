@@ -128,6 +128,13 @@ public sealed class ApiSession : IDisposable
         return await Read(response);
     }
 
+    public async Task<JsonNode> Delete(string path)
+    {
+        await EnsureFresh();
+        using var response = await http.DeleteAsync(path);
+        return await Read(response);
+    }
+
     public async Task ChangePassword(string currentPassword, string newPassword)
     {
         Tokens(await Post("api/v1/auth/password", new { current_password = currentPassword, new_password = newPassword }));

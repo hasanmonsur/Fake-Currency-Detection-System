@@ -35,7 +35,12 @@ class RegistryService:
             uow.commit()
         if record is not None:
             try:
-                return profile_from_dict(record.payload)
+                # Legacy seeded payloads may lack schema_version/key hygiene;
+                # normalize exactly like DbProfileProvider._load does.
+                payload = dict(record.payload)
+                payload.setdefault("schema_version", 1)
+                payload.pop("key", None)
+                return profile_from_dict(payload)
             except Exception:  # noqa: BLE001 - corrupt stored payload must not 500 the toggle
                 return None
         return self.provider.get(key)
@@ -126,6 +131,35 @@ class RegistryService:
                 resource_type="currency_profile",
                 resource_id=key,
                 payload={"enabled": enabled, "state_digest": checksum},
+            )
+            uow.commit()
+        self.provider.reload()
+
+    def delete_profile(self, *, key: str, actor: Any) -> None:
+        """Permanently remove a currency profile from the registry (audited).
+
+        Historical decisions keep their profile_key label; only the registry
+        entry goes away, so the profile can no longer be used for new
+        analyses. Bundled seeding will not resurrect it once its bundled
+        profile file has been removed from the registry directory.
+        """
+        if actor.role != "ADMIN":
+            raise NotAuthorizedError("only administrators may delete profiles")
+        with self.uow_factory() as uow:
+            record = uow.profiles.by_key(key)
+            if record is None:
+                raise PolicyViolation(f"unknown profile {key}")
+            checksum = sha256_hex(
+                canonical_payload({"key": key, "deleted": True, "version": record.version})
+            )
+            uow.profiles.delete_by_key(key)
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="registry.profile_deleted",
+                resource_type="currency_profile",
+                resource_id=key,
+                payload={"profile_version": record.version, "state_digest": checksum},
             )
             uow.commit()
         self.provider.reload()

@@ -9,7 +9,9 @@ from pydantic import BaseModel, Field
 
 from ...application.auto_ingest import reset_analysis_data
 from ...infrastructure.db.uow import SqlUnitOfWork
-from ..deps import require_permission
+from ...infrastructure.security.crypto import AesGcmCipher
+from ...infrastructure.storage.evidence import EncryptedEvidenceStore
+from ..deps import get_settings, require_permission
 
 router = APIRouter()
 
@@ -51,10 +53,14 @@ def reset_analysis(
     payload: ResetAnalysisRequest,
     request: Request,
     actor: Annotated[Any, Depends(require_permission("user:manage"))],
+    settings: Annotated[Any, Depends(get_settings)],
 ):
     if payload.confirm != "RESET":
         raise HTTPException(
             status_code=400, detail='confirmation required: send {"confirm": "RESET"}'
         )
     factory = request.app.state.session_factory
-    return reset_analysis_data(lambda: SqlUnitOfWork(factory), actor)
+    store = EncryptedEvidenceStore(
+        settings.evidence_dir, AesGcmCipher(settings.evidence_encryption_key)
+    )
+    return reset_analysis_data(lambda: SqlUnitOfWork(factory), actor, evidence_store=store)

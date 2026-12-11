@@ -85,6 +85,19 @@ class EncryptedEvidenceStore:
             raise CryptoError("evidence digest mismatch")
         return data
 
+    def delete(self, storage_key: str) -> bool:
+        """Remove an evidence blob; True when a file was actually deleted."""
+        path = confined_path(self.root, storage_key)
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            return False
+        try:
+            path.parent.rmdir()  # tidy the shard directory when it empties
+        except OSError:
+            pass
+        return True
+
     def metadata(self, storage_key: str) -> dict[str, Any]:
         path = confined_path(self.root, storage_key)
         stat = path.stat()

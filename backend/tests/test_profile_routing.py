@@ -175,7 +175,7 @@ def test_seed_profiles_inserts_only_missing(tmp_path):
     factory = create_session_factory(create_engine_from_settings(settings))
     init_schema(create_engine_from_settings(settings))
 
-    assert seed_profiles(factory, settings.registry_dir) == 5
+    assert seed_profiles(factory, settings.registry_dir) == 3
     assert seed_profiles(factory, settings.registry_dir) == 0  # idempotent
 
     with factory() as session:
@@ -190,8 +190,6 @@ def test_seed_profiles_inserts_only_missing(tmp_path):
         "BDT:100:2023",
         "BDT:500:2023",
         "BDT:1000:2023",
-        "INR:500:2016",
-        "INR:2000:2016",
     }
 
 

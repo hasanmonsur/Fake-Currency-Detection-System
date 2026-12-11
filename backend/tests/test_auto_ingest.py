@@ -69,7 +69,7 @@ def ingest_setup(tmp_path):
         uow_factory,
         authentication,
         watch_dir=watch,
-        profile_key="INR:500:2016",
+        profile_key="BDT:500:2023",
         device_serial="AUTO-INGEST-TEST",
         username="admin",
     )
@@ -92,7 +92,7 @@ def test_scan_once_processes_new_images_and_dedupes(ingest_setup):
         rows = DecisionRepository(session).list(device_id=device.id, limit=10)
         assert len(rows) == 2
         assert all(row.result != "PASS" for row in rows)  # screening mode invariant
-        by_sha = DecisionRepository(session).by_image_sha(rows[0].image_sha256, "INR:500:2016")
+        by_sha = DecisionRepository(session).by_image_sha(rows[0].image_sha256, "BDT:500:2023")
         assert by_sha is not None and by_sha.id == rows[0].id
 
 
@@ -167,7 +167,7 @@ def test_ocr_backfill_creates_teaching_samples_once(ingest_setup, tmp_path):
     second = backfill.run_once()
     assert second["created"] == 0 and second["checked"] == 0
 
-    samples = learning.list_samples(profile_key="INR:500:2016")
+    samples = learning.list_samples(profile_key="BDT:500:2023")
     assert len(samples) == 2
     assert all(s.authenticity == "unknown" for s in samples)
     assert all(s.note and "auto-read cron" in s.note for s in samples)
@@ -217,11 +217,41 @@ def test_reset_analysis_data_clears_and_allows_retake(ingest_setup):
     assert service.scan_once()["processed"] == 2
     with service.uow_factory() as uow:
         admin = uow.users.by_username("admin")
+        rows = uow.decisions.list(limit=10)
         uow.commit()
-    result = reset_analysis_data(service.uow_factory, admin)
+    store = service.authentication.evidence_store
+    shas = [row.image_sha256 for row in rows]
+    assert all(sha and store.get(f"{sha[:2]}/{sha}.bin", expected_sha256=sha) for sha in shas)
+
+    # An orphaned blob from an earlier era (no decision/sample references it)
+    # must be purged by the reset as well.
+    orphan = store.put(b"orphaned analysis image")
+    with service.uow_factory() as uow:
+        from banknoteai.infrastructure.db.models import EvidenceObject
+
+        uow.evidence_objects.add(
+            EvidenceObject(
+                sha256=orphan.sha256,
+                storage_key=orphan.storage_key,
+                content_type="image/png",
+                size_bytes=orphan.size_bytes,
+                encrypted=orphan.encrypted,
+            )
+        )
+        uow.commit()
+
+    result = reset_analysis_data(service.uow_factory, admin, evidence_store=store)
     assert result["decisions_deleted"] == 2
+    assert result["evidence_objects_deleted"] == 3
+    assert result["note_images_deleted"] == 3  # retained note-image blobs purged
+    for sha in shas:
+        with pytest.raises(FileNotFoundError):
+            store.get(f"{sha[:2]}/{sha}.bin")
+    with pytest.raises(FileNotFoundError):
+        store.get(orphan.storage_key)
     with service.uow_factory() as uow:
         assert uow.decisions.list(limit=10) == []
+        assert uow.evidence_objects.list_all() == []
     # Retake: the same watch folder is processed again from scratch.
     assert service.scan_once()["processed"] == 2
 
@@ -229,7 +259,7 @@ def test_reset_analysis_data_clears_and_allows_retake(ingest_setup):
 def test_scan_once_routes_images_to_best_profile_by_detected_currency(ingest_setup):
     """OCR says taka 500 -> BDT:500 profile, even if the configured fallback is INR."""
     service, factory = ingest_setup
-    service.profile_key = "INR:2000:2016"  # configured fallback (wrong currency on purpose)
+    service.profile_key = "USD:100:2023"  # configured fallback (wrong currency on purpose)
     service.route_by_ocr = True
     service.ocr_reader = lambda image: {  # noqa: E731 - test stub
         "text": "পাঁচশত টাকা\nবাংলাদেশ ব্যাংক",
@@ -240,7 +270,7 @@ def test_scan_once_routes_images_to_best_profile_by_detected_currency(ingest_set
     assert summary["processed"] == 2 and summary["errors"] == 0
     assert summary["profiles"] == {"BDT:500:2023": 2}
     assert summary["routing"] == {"exact": 2}
-    assert summary["profile_key"] == "INR:2000:2016"  # fallback reported unchanged
+    assert summary["profile_key"] == "USD:100:2023"  # fallback reported unchanged
 
     # Dedupe happens under the routed profile, so a rescan skips both images.
     assert service.scan_once()["skipped"] == 2
@@ -264,5 +294,5 @@ def test_scan_once_routing_ocr_failure_uses_fallback_profile(ingest_setup):
     service.ocr_reader = exploding_reader
     summary = service.scan_once()
     assert summary["processed"] == 2 and summary["errors"] == 0
-    assert summary["profiles"] == {"INR:500:2016": 2}
+    assert summary["profiles"] == {"BDT:500:2023": 2}
     assert summary["routing"] == {"fallback": 2}

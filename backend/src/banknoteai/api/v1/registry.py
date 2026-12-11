@@ -93,6 +93,33 @@ def set_profile_enabled(
     )
 
 
+@router.delete(
+    "/profiles/{key}",
+    response_model=ProfileListItem,
+    summary="Permanently delete a currency profile (audited, immediate)",
+)
+def delete_profile(
+    key: str,
+    registry: Annotated[RegistryService, Depends(registry_service)],
+    actor: Annotated[Any, Depends(require_permission("registry:write"))],
+) -> ProfileListItem:
+    before = registry.get_any(key)
+    if before is None:
+        raise HTTPException(status_code=404, detail=f"profile {key} not found")
+    try:
+        registry.delete_profile(key=key, actor=actor)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return ProfileListItem(
+        key=before.key,
+        code=before.code,
+        denomination=before.denomination,
+        series=before.series,
+        profile_version=before.profile_version,
+        enabled=False,
+    )
+
+
 @router.post(
     "/profiles/propose",
     response_model=ApprovalRequestResponse,

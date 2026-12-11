@@ -28,7 +28,7 @@ def test_maker_checker_registry_disable_and_audit(client):
         },
     )
     assert response.status_code == 201, response.text
-    profile = client.get("/api/v1/registry/profiles/INR:500:2016").json()
+    profile = client.get("/api/v1/registry/profiles/BDT:500:2023").json()
     profile["enabled"] = False
     profile["profile_version"] = "test-disabled"
     proposed = client.post("/api/v1/registry/profiles/propose", json=profile)
@@ -42,7 +42,7 @@ def test_maker_checker_registry_disable_and_audit(client):
     approved = client.post(f"/api/v1/approvals/{aid}/decide", json={"approve": True})
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "APPROVED"
-    assert client.get("/api/v1/registry/profiles/INR:500:2016").status_code == 404
+    assert client.get("/api/v1/registry/profiles/BDT:500:2023").status_code == 404
     assert client.post(f"/api/v1/approvals/{aid}/decide", json={"approve": True}).status_code == 400
     assert client.get("/api/v1/audit/verify").json()["ok"]
 
@@ -64,7 +64,7 @@ def test_operator_diagnostics_and_live_account_state(client):
     ).json()
     client.headers["Authorization"] = "Bearer " + pair["access_token"]
     assert client.get("/api/v1/decisions/dashboard").status_code == 403
-    assert client.get("/api/v1/registry/profiles/INR:500:2016").status_code == 403
+    assert client.get("/api/v1/registry/profiles/BDT:500:2023").status_code == 403
     assert client.get("/api/v1/approvals/").status_code == 403
     assert client.get("/api/v1/users/").status_code == 403
     with client.app.state.session_factory() as session:
@@ -80,7 +80,7 @@ def test_capture_device_channel_gates(client):
     ).json()
     started = client.post(
         "/api/v1/captures/",
-        json={"device_id": device["id"], "profile_key": "INR:500:2016"},
+        json={"device_id": device["id"], "profile_key": "BDT:500:2023"},
         headers={"X-Device-Key": device["key_hash"]},
     )
     assert started.status_code == 201, started.text
@@ -106,7 +106,7 @@ def test_all_disabled_registry_never_falls_back(client):
         session.commit()
     provider = DbProfileProvider(factory, client.app.state.settings.registry_dir)
     assert provider.list() == []
-    assert provider.get("INR:500:2016") is None
+    assert provider.get("BDT:500:2023") is None
 
 
 def test_evidence_tampering_and_path_escape(tmp_path):

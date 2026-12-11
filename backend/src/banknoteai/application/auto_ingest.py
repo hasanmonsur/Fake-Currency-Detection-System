@@ -263,16 +263,34 @@ class AutoIngestService:
                 pass
 
 
-def reset_analysis_data(uow_factory: UowFactory, actor: Any) -> dict[str, Any]:
-    """Clear ALL analysis data (decisions, teaching samples, decision outbox).
+def reset_analysis_data(
+    uow_factory: UowFactory, actor: Any, evidence_store: Any = None
+) -> dict[str, Any]:
+    """Clear ALL analysis data and purge its retained note images.
 
-    Audit events are deliberately retained (the hash chain is the point);
-    a `analysis.reset` event records the counts. Evidence blobs stay in the
-    content-addressed store, so re-ingesting the same images reuses them.
+    Deletes every decision, teaching sample and decision-outbox message,
+    plus the evidence-object registrations and encrypted image blobs that
+    belong solely to them. Blobs still referenced by capture frames are
+    kept. Audit events are deliberately retained (the hash chain is the
+    point); an `analysis.reset` event records the counts.
     """
     with uow_factory() as uow:
+        decision_rows = uow.decisions.list(limit=1_000_000)
+        learning_rows = uow.learning.list(limit=1_000_000)
+        evidence_rows = uow.evidence_objects.list_all()
+        purge_shas = {row.image_sha256 for row in decision_rows if row.image_sha256}
+        purge_shas.update(row.sha256 for row in learning_rows)
+        # Orphaned blobs from earlier resets are analysis images too: purge
+        # every evidence blob not still referenced by a capture frame.
+        purge_shas.update(row.sha256 for row in evidence_rows)
+        purge_shas.difference_update(uow.frames.shas())
+        purge_keys = [row.storage_key for row in evidence_rows if row.sha256 in purge_shas]
+        known_shas = {row.sha256 for row in evidence_rows}
+        purge_keys += [f"{sha[:2]}/{sha}.bin" for sha in sorted(purge_shas - known_shas)]
+
         decisions_deleted = uow.decisions.delete_all()
         learning_deleted = uow.learning.delete_all()
+        evidence_deleted = uow.evidence_objects.delete_by_shas(purge_shas)
         outbox_deleted = uow.outbox.delete_by_aggregate("decision")
         uow.audit.append(
             actor=actor.username,
@@ -284,13 +302,26 @@ def reset_analysis_data(uow_factory: UowFactory, actor: Any) -> dict[str, Any]:
                 "decisions_deleted": decisions_deleted,
                 "learning_samples_deleted": learning_deleted,
                 "outbox_messages_deleted": outbox_deleted,
+                "evidence_objects_deleted": evidence_deleted,
+                "note_images_purged": len(purge_keys),
             },
         )
         uow.commit()
+
+    images_deleted = 0
+    if evidence_store is not None:
+        for storage_key in purge_keys:
+            try:
+                if evidence_store.delete(storage_key):
+                    images_deleted += 1
+            except Exception:  # noqa: BLE001 - DB rows are gone; log and continue purging
+                logger.exception("reset: failed to purge evidence blob %s", storage_key)
     return {
         "decisions_deleted": decisions_deleted,
         "learning_samples_deleted": learning_deleted,
         "outbox_messages_deleted": outbox_deleted,
+        "evidence_objects_deleted": evidence_deleted,
+        "note_images_deleted": images_deleted,
         "reset_at": datetime.now(UTC).isoformat(),
     }
 

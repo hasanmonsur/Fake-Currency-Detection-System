@@ -38,7 +38,7 @@ def request(
         mandatory_feature_ids=MANDATORY,
         weights={"f1": 2.0, "f2": 1.0, "serial": 2.0},
         policy=policy or DecisionPolicy(pass_threshold=0.8, review_threshold=0.55),
-        profile_key="INR:500:2016",
+        profile_key="BDT:500:2023",
         minimum_confidence=0.5,
     )
 

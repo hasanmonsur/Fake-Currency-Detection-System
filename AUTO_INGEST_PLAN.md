@@ -57,6 +57,6 @@ No manual clicking per note.
 | `BNAI_AUTO_INGEST_ENABLED` | `false` | master switch |
 | `BNAI_WATCH_DIR` | _(unset)_ | folder to poll for note images |
 | `BNAI_AUTO_INGEST_INTERVAL_SECONDS` | `60` | poll interval |
-| `BNAI_AUTO_PROFILE_KEY` | `BDT:100:2023` | fallback profile when OCR routing is off or detects no currency; with OCR enabled each image is auto-routed to the best enabled profile for its detected currency/denomination (BDT scaffolds v0.1.0 until Phase 2; INR profiles remain selectable as experimental references) |
+| `BNAI_AUTO_PROFILE_KEY` | `BDT:100:2023` | fallback profile when OCR routing is off or detects no currency; with OCR enabled each image is auto-routed to the best enabled profile for its detected currency/denomination (BDT scaffolds v0.1.0 until Phase 2; registry contains BDT profiles only (INR profiles removed)) |
 | `BNAI_AUTO_DEVICE_SERIAL` | `AUTO-INGEST-01` | device identity stamped on decisions |
 | `BNAI_AUTO_USER_USERNAME` | `admin` | operator account the pipeline runs as |

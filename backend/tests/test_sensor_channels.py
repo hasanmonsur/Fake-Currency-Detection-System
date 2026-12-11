@@ -155,7 +155,7 @@ def test_measurement_transport_over_capture_api(client):
     api_key = device["key_hash"]  # enrolment response carries the one-time secret here
     started = client.post(
         "/api/v1/captures/",
-        json={"device_id": device["id"], "profile_key": "INR:500:2016"},
+        json={"device_id": device["id"], "profile_key": "BDT:500:2023"},
         headers={"X-Device-Key": api_key},
     )
     assert started.status_code == 201, started.text
@@ -192,7 +192,7 @@ def test_measurement_transport_over_capture_api(client):
     assert client.post(f"/api/v1/captures/{session_id}/complete").status_code == 200
     analyzed = client.post(f"/api/v1/captures/{session_id}/analyze")
     assert analyzed.status_code == 200, analyzed.text
-    # INR profile declares no magnetic feature, but the measurement is retained evidence.
+    # The scaffold profile declares no magnetic feature, but the measurement is retained evidence.
     assert len(analyzed.json()["evidence_refs"]) >= 2
     assert analyzed.json()["result"] != "PASS"  # screening build can never authenticate
 
@@ -204,7 +204,7 @@ def test_measurement_rejected_for_device_without_channel(client):
     device = _enrol(client, "RGB only", "SN-RGB-ONLY", ["RGB_FRONT"])
     started = client.post(
         "/api/v1/captures/",
-        json={"device_id": device["id"], "profile_key": "INR:500:2016"},
+        json={"device_id": device["id"], "profile_key": "BDT:500:2023"},
         headers={"X-Device-Key": device["key_hash"]},
     )
     assert started.status_code == 201, started.text
@@ -224,7 +224,7 @@ def test_measurement_requires_calibration_id(client):
     device = _enrol(client, "Calibrated", "SN-CAL-1", ["RGB_FRONT", "MAGNETIC"])
     started = client.post(
         "/api/v1/captures/",
-        json={"device_id": device["id"], "profile_key": "INR:500:2016"},
+        json={"device_id": device["id"], "profile_key": "BDT:500:2023"},
         headers={"X-Device-Key": device["key_hash"]},
     )
     session_id = started.json()["id"]

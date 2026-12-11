@@ -56,7 +56,7 @@ def test_read_permission_matrix_and_current_user_permissions(client, role):
         "/api/v1/decisions/dashboard": {"ADMIN", "SUPERVISOR", "AUDITOR"},
         "/api/v1/decisions/": {"ADMIN", "SUPERVISOR", "AUDITOR", "OPERATOR", "SERVICE"},
         "/api/v1/registry/profiles": {"ADMIN", "SUPERVISOR", "AUDITOR", "OPERATOR", "SERVICE"},
-        "/api/v1/registry/profiles/INR:500:2016": {"ADMIN", "SUPERVISOR", "AUDITOR"},
+        "/api/v1/registry/profiles/BDT:100:2023": {"ADMIN", "SUPERVISOR", "AUDITOR"},
         "/api/v1/audit/": {"ADMIN", "SUPERVISOR", "AUDITOR"},
         "/api/v1/audit/verify": {"ADMIN", "AUDITOR"},
         "/api/v1/approvals/": {"ADMIN", "AUDITOR"},
