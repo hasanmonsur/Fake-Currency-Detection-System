@@ -48,6 +48,6 @@ No manual clicking per note.
 | `BNAI_AUTO_INGEST_ENABLED` | `false` | master switch |
 | `BNAI_WATCH_DIR` | _(unset)_ | folder to poll for note images |
 | `BNAI_AUTO_INGEST_INTERVAL_SECONDS` | `60` | poll interval |
-| `BNAI_AUTO_PROFILE_KEY` | `INR:500:2016` | profile applied to auto-analyzed images |
+| `BNAI_AUTO_PROFILE_KEY` | `BDT:100:2023` | profile applied to auto-analyzed images (BDT scaffold v0.1.0 until the Phase 2 specification lands; INR profiles remain selectable as experimental references) |
 | `BNAI_AUTO_DEVICE_SERIAL` | `AUTO-INGEST-01` | device identity stamped on decisions |
 | `BNAI_AUTO_USER_USERNAME` | `admin` | operator account the pipeline runs as |

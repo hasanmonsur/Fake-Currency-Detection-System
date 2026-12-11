@@ -28,6 +28,18 @@ class RegistryService:
     def get(self, key: str):
         return self.provider.get(key)
 
+    def get_any(self, key: str):
+        """Profile regardless of enabled state (DB record first, provider fallback)."""
+        with self.uow_factory() as uow:
+            record = uow.profiles.by_key(key)
+            uow.commit()
+        if record is not None:
+            try:
+                return profile_from_dict(record.payload)
+            except Exception:  # noqa: BLE001 - corrupt stored payload must not 500 the toggle
+                return None
+        return self.provider.get(key)
+
     # ------------------------------------------------------------------
     def propose_upsert(self, *, payload: dict[str, Any], maker: Any) -> ApprovalRequest:
         """Validate a profile and queue it for a second administrator to approve."""

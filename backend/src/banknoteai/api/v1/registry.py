@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 
 from ..deps import (
     RegistryService,
@@ -19,6 +20,10 @@ from .schemas import (
 )
 
 router = APIRouter()
+
+
+class SetProfileEnabledRequest(BaseModel):
+    enabled: bool
 
 
 @router.get(
@@ -58,6 +63,34 @@ def get_profile(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"profile {key} not found"
         )
     return CurrencyProfileResponse(**profile.to_dict())
+
+
+@router.patch(
+    "/profiles/{key}/enabled",
+    response_model=ProfileListItem,
+    summary="Enable or disable a currency profile (audited, immediate)",
+)
+def set_profile_enabled(
+    key: str,
+    payload: SetProfileEnabledRequest,
+    registry: Annotated[RegistryService, Depends(registry_service)],
+    actor: Annotated[Any, Depends(require_permission("registry:write"))],
+) -> ProfileListItem:
+    before = registry.get_any(key)
+    if before is None:
+        raise HTTPException(status_code=404, detail=f"profile {key} not found")
+    try:
+        registry.set_enabled(key=key, enabled=payload.enabled, actor=actor)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return ProfileListItem(
+        key=before.key,
+        code=before.code,
+        denomination=before.denomination,
+        series=before.series,
+        profile_version=before.profile_version,
+        enabled=payload.enabled,
+    )
 
 
 @router.post(

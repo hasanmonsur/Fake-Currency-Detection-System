@@ -286,3 +286,31 @@ def test_decision_image_endpoint_serves_retained_note(client):
     assert image.headers["content-type"] == "image/png"
     assert image.content[:8] == b"\x89PNG\r\n\x1a\n"
     assert client.get("/api/v1/decisions/does-not-exist/image").status_code == 404
+
+
+def test_profile_enable_disable_toggle(client):
+    bootstrap(client)
+    client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+    keys = [p["key"] for p in client.get("/api/v1/registry/profiles").json()]
+    assert "BDT:100:2023" in keys  # bundled BDT scaffold profile
+
+    disabled = client.patch(
+        "/api/v1/registry/profiles/BDT:100:2023/enabled", json={"enabled": False}
+    )
+    assert disabled.status_code == 200, disabled.text
+    assert disabled.json()["enabled"] is False
+    keys_after = [p["key"] for p in client.get("/api/v1/registry/profiles").json()]
+    assert "BDT:100:2023" not in keys_after
+
+    enabled = client.patch("/api/v1/registry/profiles/BDT:100:2023/enabled", json={"enabled": True})
+    assert enabled.status_code == 200, enabled.text
+    assert enabled.json()["enabled"] is True
+    assert "BDT:100:2023" in [p["key"] for p in client.get("/api/v1/registry/profiles").json()]
+
+    assert (
+        client.patch(
+            "/api/v1/registry/profiles/NOPE:1:X/enabled", json={"enabled": True}
+        ).status_code
+        == 404
+    )
+    assert client.get("/api/v1/audit/verify").json()["ok"] is True
