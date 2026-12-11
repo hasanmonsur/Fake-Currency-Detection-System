@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     evidence_dir: Path = BACKEND_ROOT / "data" / "evidence"
     models_dir: Path = BACKEND_ROOT / "data" / "models"
     reports_dir: Path = BACKEND_ROOT / "data" / "reports"
+    dataset_export_dir: Path | None = None
 
     # --- security ----------------------------------------------------
     jwt_secret: str = "dev-only-change-me-at-least-32-bytes"

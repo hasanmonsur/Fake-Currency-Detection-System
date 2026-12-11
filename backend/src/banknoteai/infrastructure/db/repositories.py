@@ -25,6 +25,7 @@ from .models import (
     DecisionRecord,
     Device,
     EvidenceObject,
+    LearningSample,
     ModelVersion,
     OutboxMessage,
     RefreshToken,
@@ -504,6 +505,32 @@ class OutboxRepository:
         self.session.flush()
 
 
+class LearningSampleRepository:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def add(self, sample: LearningSample) -> LearningSample:
+        self.session.add(sample)
+        self.session.flush()
+        return sample
+
+    def get(self, sample_id: str) -> LearningSample | None:
+        return self.session.get(LearningSample, sample_id)
+
+    def by_sha(self, sha256: str) -> LearningSample | None:
+        return self.session.scalar(
+            select(LearningSample).where(LearningSample.sha256 == sha256)
+        )
+
+    def list(
+        self, *, profile_key: str | None = None, limit: int = 100
+    ) -> Sequence[LearningSample]:
+        query = select(LearningSample).order_by(LearningSample.created_at.desc())
+        if profile_key:
+            query = query.where(LearningSample.profile_key == profile_key)
+        return self.session.scalars(query.limit(limit)).all()
+
+
 __all__ = [
     "ApprovalRepository",
     "AuditRepository",
@@ -512,6 +539,7 @@ __all__ = [
     "DeviceRepository",
     "EvidenceObjectRepository",
     "FrameRepository",
+    "LearningSampleRepository",
     "ModelVersionRepository",
     "OutboxRepository",
     "RefreshTokenRepository",

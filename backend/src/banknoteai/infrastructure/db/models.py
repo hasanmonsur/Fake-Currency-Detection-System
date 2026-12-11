@@ -230,6 +230,32 @@ class InboxEvent(IdMixin, Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class LearningSample(IdMixin, Base):
+    """Operator-taught training sample: image evidence + human label + OCR context.
+
+    Collected through the Manual Learn workflow. Export turns a profile's
+    samples into a versioned dataset manifest for the ML trainers; a sample
+    is only as trustworthy as the human label and custody behind it.
+    """
+
+    __tablename__ = "learning_samples"
+
+    profile_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    authenticity: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown")
+    side: Mapped[str] = mapped_column(String(8), nullable=False, default="front")
+    channel: Mapped[str] = mapped_column(String(32), nullable=False, default="RGB_FRONT")
+    physical_note_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    serial: Mapped[str | None] = mapped_column(String(64))
+    ocr_text: Mapped[str | None] = mapped_column(Text)
+    ocr_engine: Mapped[str | None] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(Text)
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 __all__ = [
     "ApprovalRequest",
     "AuditChainState",
@@ -240,6 +266,7 @@ __all__ = [
     "DecisionRecord",
     "Device",
     "EvidenceObject",
+    "LearningSample",
     "ModelVersion",
     "OutboxMessage",
     "RefreshToken",

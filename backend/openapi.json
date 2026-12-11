@@ -458,6 +458,86 @@
         ]
       }
     },
+    "/api/v1/decisions/export.csv": {
+      "get": {
+        "tags": [
+          "decisions"
+        ],
+        "summary": "Export decisions as CSV (audited)",
+        "operationId": "export_decisions_api_v1_decisions_export_csv_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Result"
+            }
+          },
+          {
+            "name": "profile_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Key"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "default": 1000,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/decisions/{decision_id}": {
       "get": {
         "tags": [
@@ -867,6 +947,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ModelVersionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{model_id}/suspend": {
+      "post": {
+        "tags": [
+          "models"
+        ],
+        "summary": "Suspend the active model immediately (audited, fail-closed)",
+        "operationId": "suspend_model_api_v1_models__model_id__suspend_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelVersionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{model_id}/propose-activation": {
+      "post": {
+        "tags": [
+          "models"
+        ],
+        "summary": "Propose (re)activation of a suspended/superseded model for checker approval",
+        "operationId": "propose_activation_api_v1_models__model_id__propose_activation_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestResponse"
                 }
               }
             }
@@ -2112,6 +2286,61 @@
         }
       }
     },
+    "/api/v1/captures/{session_id}/measurements": {
+      "post": {
+        "tags": [
+          "captures"
+        ],
+        "summary": "Measurement",
+        "operationId": "measurement_api_v1_captures__session_id__measurements_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorMeasurement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/captures/{session_id}/complete": {
       "post": {
         "tags": [
@@ -2202,6 +2431,252 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/ocr/read": {
+      "post": {
+        "tags": [
+          "learning",
+          "ocr"
+        ],
+        "summary": "OCR any scanned/uploaded image",
+        "operationId": "read_ocr_api_v1_ocr_read_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_read_ocr_api_v1_ocr_read_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/learning/samples": {
+      "post": {
+        "tags": [
+          "learning",
+          "ocr"
+        ],
+        "summary": "Save a manually labelled training sample (OCR is computed and stored as context)",
+        "operationId": "create_sample_api_v1_learning_samples_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_sample_api_v1_learning_samples_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "learning",
+          "ocr"
+        ],
+        "summary": "List manually taught samples",
+        "operationId": "list_samples_api_v1_learning_samples_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Key"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learning/{sample_id}/image": {
+      "get": {
+        "tags": [
+          "learning",
+          "ocr"
+        ],
+        "summary": "Read a learning sample image",
+        "operationId": "sample_image_api_v1_learning__sample_id__image_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sample_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sample Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/learning/export": {
+      "post": {
+        "tags": [
+          "learning",
+          "ocr"
+        ],
+        "summary": "Export collected samples as a training dataset manifest",
+        "operationId": "export_dataset_api_v1_learning_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LearningExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     }
   },
@@ -2446,6 +2921,50 @@
         ],
         "title": "Body_analyze_upload_api_v1_decisions_analyze_post"
       },
+      "Body_create_sample_api_v1_learning_samples_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "profile_key": {
+            "type": "string",
+            "title": "Profile Key"
+          },
+          "authenticity": {
+            "type": "string",
+            "title": "Authenticity"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side",
+            "default": "front"
+          },
+          "physical_note_id": {
+            "type": "string",
+            "title": "Physical Note Id",
+            "default": ""
+          },
+          "serial": {
+            "type": "string",
+            "title": "Serial",
+            "default": ""
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "profile_key",
+          "authenticity"
+        ],
+        "title": "Body_create_sample_api_v1_learning_samples_post"
+      },
       "Body_frame_api_v1_captures__session_id__frames_post": {
         "properties": {
           "file": {
@@ -2459,6 +2978,20 @@
           "file"
         ],
         "title": "Body_frame_api_v1_captures__session_id__frames_post"
+      },
+      "Body_read_ocr_api_v1_ocr_read_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_read_ocr_api_v1_ocr_read_post"
       },
       "Body_register_model_api_v1_models_register_post": {
         "properties": {
@@ -3258,6 +3791,21 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "LearningExportRequest": {
+        "properties": {
+          "profile_key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Profile Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile_key"
+        ],
+        "title": "LearningExportRequest"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -3417,6 +3965,69 @@
           "created_at"
         ],
         "title": "ModelVersionResponse"
+      },
+      "OcrLine": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "box": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Box"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "confidence",
+          "box"
+        ],
+        "title": "OcrLine"
+      },
+      "OcrResponse": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OcrLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine"
+          },
+          "serial_candidates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Serial Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "lines",
+          "engine",
+          "serial_candidates"
+        ],
+        "title": "OcrResponse"
       },
       "ProfileListItem": {
         "properties": {
@@ -3583,6 +4194,32 @@
           "comment"
         ],
         "title": "ReviewDecisionRequest"
+      },
+      "SensorMeasurement": {
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/CaptureChannel"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "calibration_id": {
+            "type": "string",
+            "title": "Calibration Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "values",
+          "calibration_id"
+        ],
+        "title": "SensorMeasurement",
+        "description": "Numeric sensor reading (magnetic/thickness). Image channels use /frames."
       },
       "StartCapture": {
         "properties": {

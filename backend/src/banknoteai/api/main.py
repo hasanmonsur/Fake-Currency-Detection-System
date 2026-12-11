@@ -33,6 +33,7 @@ from .v1 import auth as v1_auth
 from .v1 import captures as v1_captures
 from .v1 import decisions as v1_decisions
 from .v1 import devices as v1_devices
+from .v1 import learning as v1_learning
 from .v1 import models as v1_models
 from .v1 import registry as v1_registry
 from .v1 import review as v1_review
@@ -169,6 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(v1_approvals.router, prefix="/api/v1/approvals", tags=["approvals"])
     app.include_router(v1_users.router, prefix="/api/v1/users", tags=["users"])
     app.include_router(v1_captures.router, prefix="/api/v1/captures", tags=["captures"])
+    app.include_router(v1_learning.router, prefix="/api/v1", tags=["learning", "ocr"])
 
     # ------------------------------------------------------------------
     # Custom OpenAPI schema with bearer auth

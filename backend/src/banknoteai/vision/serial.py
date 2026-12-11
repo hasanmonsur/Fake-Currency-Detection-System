@@ -142,6 +142,22 @@ _OCR_ENGINE = None
 _OCR_FAILED = False
 
 
+def get_ocr_engine():
+    """Return the shared RapidOCR engine, or None when unavailable (offline bundles)."""
+    global _OCR_ENGINE, _OCR_FAILED
+    if _OCR_FAILED:
+        return None
+    if _OCR_ENGINE is None:
+        try:  # pragma: no cover - depends on optional package
+            from rapidocr_onnxruntime import RapidOCR
+
+            _OCR_ENGINE = RapidOCR()
+        except Exception:  # pragma: no cover
+            _OCR_FAILED = True
+            return None
+    return _OCR_ENGINE
+
+
 def read_serial(
     panel_bgr: np.ndarray,
     *,

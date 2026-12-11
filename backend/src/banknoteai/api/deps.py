@@ -14,6 +14,7 @@ from ..application.approvals import ApprovalService
 from ..application.audit import AuditService
 from ..application.auth import AuthService, DeviceService
 from ..application.authentication import AuthenticationService, ReviewService
+from ..application.learning import LearningService
 from ..application.models import ModelService
 from ..application.registry import RegistryService
 from ..application.sync import SyncService
@@ -160,6 +161,21 @@ def authentication_service(
         engine=DecisionEngine(),
         max_upload_bytes=settings.max_upload_bytes,
         allowed_image_types=settings.allowed_image_types,
+    )
+
+
+def learning_service(
+    uow_factory: Annotated[Callable[[], SqlUnitOfWork], Depends(uow_factory_provider)],
+    store: Annotated[EncryptedEvidenceStore, Depends(evidence_store_provider)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> LearningService:
+    return LearningService(
+        uow_factory=uow_factory,
+        evidence_store=store,
+        enable_ocr=settings.enable_ocr,
+        max_upload_bytes=settings.max_upload_bytes,
+        allowed_image_types=settings.allowed_image_types,
+        export_root=settings.dataset_export_dir,
     )
 
 

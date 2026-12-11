@@ -14,6 +14,7 @@ from ..db.repositories import (
     DeviceRepository,
     EvidenceObjectRepository,
     FrameRepository,
+    LearningSampleRepository,
     ModelVersionRepository,
     OutboxRepository,
     RefreshTokenRepository,
@@ -32,6 +33,7 @@ class SqlUnitOfWork:
         self.sessions = SessionRepository(self.session)
         self.frames = FrameRepository(self.session)
         self.evidence_objects = EvidenceObjectRepository(self.session)
+        self.learning = LearningSampleRepository(self.session)
         self.decisions = DecisionRepository(self.session)
         self.audit = AuditRepository(self.session)
         self.approvals = ApprovalRepository(self.session)
