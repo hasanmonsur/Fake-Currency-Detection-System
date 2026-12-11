@@ -1,0 +1,205 @@
+"""Model registration, signature verification, activation and rollback."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+from ..domain.errors import (
+    ModelRejectedError,
+    NotAuthorizedError,
+    PolicyViolation,
+)
+from ..infrastructure.db.models import ApprovalRequest, ModelVersion
+from ..infrastructure.security.crypto import (
+    public_key_fingerprint,
+    sha256_hex,
+    verify_signature,
+)
+from ..infrastructure.storage.evidence import ModelBundleStore
+from .ports import UnitOfWork
+
+UowFactory = Callable[[], UnitOfWork]
+
+REQUIRED_MANIFEST_FIELDS = ("name", "version", "kind")
+
+
+def canonical_manifest_bytes(manifest: dict[str, Any]) -> bytes:
+    return json.dumps(
+        {k: v for k, v in manifest.items() if k != "signature"},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        default=str,
+    ).encode("utf-8")
+
+
+class ModelService:
+    def __init__(
+        self,
+        uow_factory: UowFactory,
+        bundle_store: ModelBundleStore,
+        *,
+        pinned_public_keys: Sequence[str],
+    ) -> None:
+        self.uow_factory = uow_factory
+        self.bundle_store = bundle_store
+        self.pinned_public_keys = [self._materialise(key) for key in pinned_public_keys]
+
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _materialise(key: str) -> bytes:
+        if key.strip().startswith("-----BEGIN"):
+            return key.encode("utf-8")
+        path = Path(key)
+        if not path.is_file():
+            raise ModelRejectedError(f"pinned model key not found: {key}")
+        return path.read_bytes()
+
+    def _verify(self, manifest: dict[str, Any], signature: str) -> str:
+        if not self.pinned_public_keys:
+            raise ModelRejectedError(
+                "no pinned model signing keys are configured; refusing unsigned models"
+            )
+        payload = canonical_manifest_bytes(manifest)
+        for key in self.pinned_public_keys:
+            if verify_signature(key, payload, signature):
+                return public_key_fingerprint(key)
+        raise ModelRejectedError("model manifest signature does not match any pinned key")
+
+    # ------------------------------------------------------------------
+    def register(
+        self,
+        *,
+        actor: Any,
+        manifest_bytes: bytes,
+        signature: str,
+        artifact: bytes,
+        filename: str,
+    ) -> tuple[ModelVersion, ApprovalRequest]:
+        if actor.role != "ADMIN":
+            raise NotAuthorizedError("only administrators may register models")
+        try:
+            manifest = json.loads(manifest_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ModelRejectedError(f"manifest is not valid JSON: {exc}") from exc
+        missing = [field for field in REQUIRED_MANIFEST_FIELDS if not manifest.get(field)]
+        if missing:
+            raise ModelRejectedError(f"manifest is missing fields: {', '.join(missing)}")
+        if not artifact:
+            raise ModelRejectedError("model artifact is empty")
+
+        artifact_sha = sha256_hex(artifact)
+        declared = manifest.get("artifact_sha256")
+        if declared and str(declared).lower() != artifact_sha:
+            raise ModelRejectedError(
+                f"artifact digest mismatch: manifest says {declared}, uploaded file is {artifact_sha}"
+            )
+        manifest["artifact_sha256"] = artifact_sha
+        key_fingerprint = self._verify(manifest, signature)
+
+        storage_key, digest = self.bundle_store.put(filename, artifact)
+        self.bundle_store.write_manifest(storage_key, manifest)
+
+        with self.uow_factory() as uow:
+            if uow.models.by_name_version(str(manifest["name"]), str(manifest["version"])):
+                raise PolicyViolation("this model name/version is already registered")
+            model = uow.models.add(
+                ModelVersion(
+                    name=str(manifest["name"]),
+                    version=str(manifest["version"]),
+                    kind=str(manifest["kind"]),
+                    sha256=digest,
+                    signature=signature,
+                    signing_key_id=key_fingerprint,
+                    storage_key=storage_key,
+                    manifest=manifest,
+                    metrics=manifest.get("metrics", {}),
+                    status="REGISTERED",
+                )
+            )
+            approval = uow.approvals.add(
+                ApprovalRequest(
+                    kind="model.activate",
+                    resource_type="model_version",
+                    resource_id=model.id,
+                    payload={"model_id": model.id, "name": model.name, "version": model.version},
+                    status="PENDING",
+                    maker_id=actor.id,
+                )
+            )
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="model.registered",
+                resource_type="model_version",
+                resource_id=model.id,
+                payload={
+                    "name": model.name,
+                    "version": model.version,
+                    "kind": model.kind,
+                    "artifact_sha256": digest,
+                    "signing_key_id": key_fingerprint,
+                    "approval_id": approval.id,
+                },
+            )
+            uow.commit()
+            return model, approval
+
+    # ------------------------------------------------------------------
+    def apply_activation(self, approval: ApprovalRequest, uow=None) -> ModelVersion:
+        model_id = approval.payload.get("model_id")
+        if uow is None:
+            raise PolicyViolation("activation must be applied in the checker transaction")
+        if uow is not None:
+            model = uow.models.get(model_id)
+            if model is None:
+                raise PolicyViolation("model referenced by approval no longer exists")
+            uow.models.activate(model, actor_id=approval.checker_id or "")
+            uow.audit.append(
+                actor=approval.checker_id or "unknown",
+                actor_role="ADMIN",
+                action="model.activated",
+                resource_type="model_version",
+                resource_id=model.id,
+                payload={"name": model.name, "version": model.version, "kind": model.kind},
+            )
+            return model
+
+    # ------------------------------------------------------------------
+    def rollback(self, *, kind: str, actor: Any) -> ModelVersion:
+        if actor.role != "ADMIN":
+            raise NotAuthorizedError("only administrators may roll models back")
+        with self.uow_factory() as uow:
+            active = uow.models.active(kind)
+            previous = uow.models.previous_active(kind)
+            if previous is None or active is None:
+                raise PolicyViolation(f"no previous {kind} model is available for rollback")
+            active.status = "ROLLED_BACK"
+            uow.models.activate(previous, actor_id=actor.id)
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="model.rolled_back",
+                resource_type="model_version",
+                resource_id=previous.id,
+                payload={
+                    "kind": kind,
+                    "from": {"id": active.id, "version": active.version},
+                    "to": {"id": previous.id, "version": previous.version},
+                },
+            )
+            uow.commit()
+            return previous
+
+    # ------------------------------------------------------------------
+    def list(self, kind: str | None = None) -> Sequence[ModelVersion]:
+        with self.uow_factory() as uow:
+            models = uow.models.list()
+            return [m for m in models if kind is None or m.kind == kind]
+
+    def active(self, kind: str) -> ModelVersion | None:
+        with self.uow_factory() as uow:
+            return uow.models.active(kind)

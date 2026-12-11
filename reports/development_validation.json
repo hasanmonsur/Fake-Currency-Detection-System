@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-11",
+  "status": "development foundation validated; production release gates remain",
+  "backend_tests": {"passed": 36, "failed": 0, "report": "tests.xml", "warning": "Installed Starlette TestClient emits an httpx deprecation warning"},
+  "lint": "ruff check src tests passed",
+  "format": "ruff format applied to src, tests and migrations",
+  "portal_build": {"configuration": "Release", "errors": 0, "warnings": 0, "framework": "net10.0"},
+  "portal_http": "HTTP 200, sign-in markup and stylesheet verified",
+  "api_http": "health endpoint returned status ok",
+  "migrations": "isolated SQLite upgrade head, metadata check, downgrade base and upgrade head passed",
+  "openapi": "exported to backend/openapi.json",
+  "not_verified": [
+    "Interactive browser UI: browser access host unavailable",
+    "Container build/run: Docker unavailable",
+    "PostgreSQL runtime and concurrent writers",
+    "Real sensor hardware, non-RGB security-feature verifiers and calibration",
+    "Actual trained ONNX model parity, accuracy and unknown-design rejection",
+    "Specimen authorization, provenance and independent dataset partitions",
+    "Production mTLS handshake, security/load testing and backup restore"
+  ],
+  "accuracy_claim": "none"
+}

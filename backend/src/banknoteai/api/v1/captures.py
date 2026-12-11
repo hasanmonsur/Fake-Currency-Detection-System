@@ -1,0 +1,89 @@
+"""Authenticated device capture workflow."""
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from ...application.acquisition import AcquisitionService, FrameUpload
+from ...domain.enums import CaptureChannel
+from ..deps import (
+    acquisition_service,
+    authentication_service,
+    device_service,
+    get_current_user,
+    require_role,
+)
+from .decisions import _to_response
+from .schemas import DecisionResponse
+
+router = APIRouter()
+
+
+class StartCapture(BaseModel):
+    device_id: str
+    profile_key: str | None = None
+
+
+@router.post("/", status_code=201)
+def start(
+    payload: StartCapture,
+    acquisition: Annotated[AcquisitionService, Depends(acquisition_service)],
+    devices: Annotated[Any, Depends(device_service)],
+    actor: Annotated[Any, Depends(require_role(("ADMIN", "OPERATOR", "SUPERVISOR", "SERVICE")))],
+    x_device_key: Annotated[str, Header()],
+):
+    try:
+        device = devices.authenticate(payload.device_id, x_device_key)
+        capture = acquisition.start_session(
+            operator=actor, device=device, profile_key=payload.profile_key
+        )
+        return {"id": capture.id, "status": capture.status}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{session_id}/frames", status_code=201)
+def frame(
+    session_id: str,
+    channel: CaptureChannel,
+    acquisition: Annotated[AcquisitionService, Depends(acquisition_service)],
+    actor: Annotated[Any, Depends(get_current_user)],
+    file: UploadFile = File(...),
+):
+    data = file.file.read(acquisition.max_upload_bytes + 1)
+    try:
+        row = acquisition.add_frame(
+            session_id=session_id,
+            operator=actor,
+            upload=FrameUpload(channel, data, file.content_type or ""),
+        )
+        return {"id": row.id, "channel": row.channel, "sha256": row.sha256}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{session_id}/complete")
+def complete(
+    session_id: str,
+    acquisition: Annotated[AcquisitionService, Depends(acquisition_service)],
+    actor: Annotated[Any, Depends(get_current_user)],
+):
+    try:
+        row = acquisition.complete(session_id=session_id, operator=actor)
+        return {"id": row.id, "status": row.status}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{session_id}/analyze", response_model=DecisionResponse)
+def analyze(
+    session_id: str,
+    auth: Annotated[Any, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(get_current_user)],
+):
+    try:
+        row, _ = auth.analyze_session(session_id=session_id, actor=actor)
+        return _to_response(row, actor)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

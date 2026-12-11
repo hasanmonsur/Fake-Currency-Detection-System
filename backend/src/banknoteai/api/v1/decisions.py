@@ -1,0 +1,153 @@
+"""Decision routes: analyze upload, list decisions, get decision, dashboard."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+
+from ..deps import (
+    AuthenticationService,
+    ReviewService,
+    authentication_service,
+    get_current_user,
+    require_role,
+    review_service,
+)
+from .schemas import (
+    DashboardResponse,
+    DecisionListResponse,
+    DecisionResponse,
+    ReviewDecisionRequest,
+)
+
+router = APIRouter()
+
+
+@router.post(
+    "/analyze",
+    response_model=DecisionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Analyze an uploaded banknote image",
+)
+def analyze_upload(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(require_role(("OPERATOR", "SUPERVISOR", "ADMIN", "SERVICE")))],
+    profile_key: str,
+    file: UploadFile = File(...),
+    content_type: str = "image/jpeg",
+) -> DecisionResponse:
+    # Read at most one byte beyond the limit to bound memory before decoding.
+    limit = auth.max_upload_bytes
+    data = file.file.read(limit + 1)
+    if not data or len(data) > limit:
+        raise HTTPException(status_code=413, detail="image exceeds upload limit or is empty")
+    content_type = file.content_type or content_type
+    if content_type not in auth.allowed_image_types:
+        raise HTTPException(status_code=415, detail="unsupported image type")
+    try:
+        record, decision = auth.analyze_upload(
+            profile_key=profile_key,
+            image_bytes=data,
+            content_type=content_type,
+            actor=actor,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return _to_response(record, actor)
+
+
+@router.get("/", response_model=DecisionListResponse, summary="List decisions")
+def list_decisions(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(get_current_user)],
+    result: str | None = Query(None),
+    profile_key: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> DecisionListResponse:
+    records = auth.list_decisions(
+        actor=actor,
+        result=result,
+        profile_key=profile_key,
+        limit=limit,
+        offset=offset,
+    )
+    return DecisionListResponse(
+        items=[_to_response(r, actor) for r in records],
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/dashboard", response_model=DashboardResponse, summary="24-hour decision dashboard")
+def dashboard(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(require_role(("ADMIN", "SUPERVISOR", "AUDITOR")))],
+) -> DashboardResponse:
+    data = auth.dashboard()
+    return DashboardResponse(**data)
+
+
+@router.get("/{decision_id}", response_model=DecisionResponse, summary="Get a decision by ID")
+def get_decision(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(get_current_user)],
+    decision_id: str,
+) -> DecisionResponse:
+    try:
+        record = auth.get_decision(decision_id, actor)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return _to_response(record, actor)
+
+
+@router.post(
+    "/{decision_id}/review",
+    response_model=DecisionResponse,
+    summary="Supervisor review of an escalated decision",
+)
+def review_decision(
+    review: Annotated[ReviewService, Depends(review_service)],
+    actor: Annotated[Any, Depends(require_role(("SUPERVISOR", "ADMIN")))],
+    decision_id: str,
+    payload: ReviewDecisionRequest,
+) -> DecisionResponse:
+    try:
+        record = review.review(
+            decision_id=decision_id,
+            reviewer=actor,
+            outcome=payload.outcome,
+            comment=payload.comment,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return _to_response(record, actor)
+
+
+def _to_response(record: Any, actor=None) -> DecisionResponse:
+    detailed = actor is not None and actor.role in ("ADMIN", "SUPERVISOR", "AUDITOR")
+    return DecisionResponse(
+        id=record.id,
+        session_id=record.session_id,
+        device_id=record.device_id,
+        operator_id=record.operator_id,
+        profile_key=record.profile_key,
+        profile_version=record.profile_version,
+        result=record.result,
+        evidence_score=record.evidence_score,
+        policy_version=record.policy_version,
+        reasons=(record.reasons or [])
+        if detailed
+        else [{"code": r.get("code")} for r in (record.reasons or [])],
+        evidence=(record.evidence or []) if detailed else [],
+        quality=record.quality or {},
+        evidence_refs=(record.evidence_refs or []) if detailed else [],
+        image_sha256=record.image_sha256,
+        created_at=record.created_at,
+        reviewed_by=record.reviewed_by,
+        review_outcome=record.review_outcome,
+        review_comment=record.review_comment,
+        reviewed_at=record.reviewed_at,
+        synced_at=record.synced_at,
+    )

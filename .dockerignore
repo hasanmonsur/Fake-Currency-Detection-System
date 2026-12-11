@@ -1,0 +1,15 @@
+**/.git
+**/__pycache__
+**/.venv
+**/bin
+**/obj
+**/*.egg-info
+**/.pytest_cache
+**/.ruff_cache
+**/.env
+**/*.db*
+**/data/evidence
+**/data/models
+**/data/reports
+**/*.key
+**/*.pem

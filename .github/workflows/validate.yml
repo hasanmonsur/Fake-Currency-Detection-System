@@ -1,0 +1,33 @@
+name: Validate
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e './backend[dev]'
+      - run: python -m pytest
+        working-directory: backend
+      - run: python -m ruff check src tests
+        working-directory: backend
+      - run: python -m ruff format --check src tests migrations
+        working-directory: backend
+      - run: python -m alembic upgrade head
+        working-directory: backend
+        env:
+          BNAI_DATABASE_URL: sqlite:///./migration-ci.db
+      - run: python -m alembic check
+        working-directory: backend
+        env:
+          BNAI_DATABASE_URL: sqlite:///./migration-ci.db
+  portal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build portal/BankNoteAI.Portal.csproj --configuration Release

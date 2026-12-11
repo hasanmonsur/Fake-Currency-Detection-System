@@ -1,0 +1,39 @@
+# BankNoteAI
+
+A local development platform for evidence-based banknote screening: FastAPI, OpenCV, SQLAlchemy, encrypted evidence, a deterministic decision engine and an ASP.NET Core Blazor management portal.
+
+**Status:** usable software foundation; not approved for banking production. Sensor drivers, authorized specimen provenance, independently validated classification/anomaly models and institutional security qualification remain release gates. The included RGB reference profiles are experimental. They do not establish full banknote authenticity or current legal-tender status.
+
+## Run locally
+
+Requires Python 3.12+ and .NET 10 SDK.
+
+```powershell
+cd backend
+python -m pip install -e ".[dev]"
+banknoteai
+```
+
+API: http://127.0.0.1:8000/docs. In another terminal:
+
+```powershell
+cd portal
+dotnet run --no-launch-profile --urls http://127.0.0.1:5080
+```
+
+Portal: http://127.0.0.1:5080. Use `/api/v1/auth/bootstrap` in the API docs to create the first administrator with your own password (minimum 10 characters). Bootstrap is disabled once any user exists. Set `BNAI_BOOTSTRAP_TOKEN` to restrict setup and send it in `X-Bootstrap-Token`. Create a second administrator with `/api/v1/users/` for maker-checker operations. No default account is installed.
+
+The default SQLite database and development keys are for local development. Keep the API bound to localhost unless deploying through a reviewed configuration. `ApiBaseUrl` or the portal environment variable `ApiBaseUrl` selects the API base URL. Tokens are held in a server circuit and disappear on a full page reload.
+
+## Validate
+
+```powershell
+cd backend
+python -m pytest
+python -m ruff check src tests
+python -m ruff format --check src tests migrations
+cd ../portal
+dotnet build
+```
+
+See [PLAN.md](PLAN.md), [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [USER_MANUAL.md](USER_MANUAL.md) and [MODEL_VALIDATION_REPORT.md](MODEL_VALIDATION_REPORT.md). Full OpenAPI specification: `backend/openapi.json`.

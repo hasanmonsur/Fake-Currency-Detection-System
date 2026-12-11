@@ -1,0 +1,47 @@
+# Local development only. Set your own secrets in the environment before use.
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: banknoteai
+      POSTGRES_USER: banknoteai
+      POSTGRES_PASSWORD: ${BNAI_DB_PASSWORD:?Set BNAI_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U banknoteai"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      BNAI_ENV: dev
+      BNAI_DATABASE_URL: postgresql+psycopg://banknoteai:${BNAI_DB_PASSWORD}@database/banknoteai
+      BNAI_JWT_SECRET: ${BNAI_JWT_SECRET:?Set BNAI_JWT_SECRET}
+      BNAI_EVIDENCE_ENCRYPTION_KEY: ${BNAI_EVIDENCE_ENCRYPTION_KEY:?Set BNAI_EVIDENCE_ENCRYPTION_KEY}
+      BNAI_BOOTSTRAP_TOKEN: ${BNAI_BOOTSTRAP_TOKEN:?Set BNAI_BOOTSTRAP_TOKEN}
+      BNAI_ALLOWED_HOSTS: '["api","localhost","127.0.0.1"]'
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - evidence:/app/data/evidence
+      - models:/app/data/models
+  portal:
+    build:
+      context: .
+      dockerfile: portal/Dockerfile
+    environment:
+      ApiBaseUrl: http://api:8000/
+    ports:
+      - "127.0.0.1:5080:8080"
+    depends_on: [api]
+volumes:
+  postgres-data:
+  evidence:
+  models:

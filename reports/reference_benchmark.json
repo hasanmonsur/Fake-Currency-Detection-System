@@ -1,0 +1,2958 @@
+{
+  "summary": {
+    "total": 31,
+    "elapsed_seconds": 75.1,
+    "by_label": {
+      "genuine": {
+        "n": 19,
+        "PASS": 0.4737,
+        "REVIEW": 0.0526,
+        "SUSPECT": 0.2105,
+        "RESCAN": 0.2632,
+        "UNSUPPORTED": 0.0,
+        "DEVICE_ERROR": 0.0,
+        "non_pass": 0.5263
+      },
+      "counterfeit": {
+        "n": 12,
+        "PASS": 0.0,
+        "REVIEW": 0.1667,
+        "SUSPECT": 0.4167,
+        "RESCAN": 0.4167,
+        "UNSUPPORTED": 0.0,
+        "DEVICE_ERROR": 0.0,
+        "non_pass": 1.0001
+      }
+    },
+    "feature_pass_rate": {
+      "anomaly.unseen": {
+        "genuine": 0.0,
+        "counterfeit": 0.0
+      },
+      "classifier.denomination": {
+        "genuine": 0.0,
+        "counterfeit": 0.0
+      },
+      "ink.bleed_left": {
+        "genuine": 1.0,
+        "counterfeit": 0.4167
+      },
+      "ink.bleed_right": {
+        "genuine": 0.9474,
+        "counterfeit": 0.5
+      },
+      "reference.feature_1": {
+        "genuine": 1.0,
+        "counterfeit": 0.5833
+      },
+      "reference.feature_2": {
+        "genuine": 0.8947,
+        "counterfeit": 0.4167
+      },
+      "reference.feature_3": {
+        "genuine": 1.0,
+        "counterfeit": 1.0
+      },
+      "reference.feature_4": {
+        "genuine": 1.0,
+        "counterfeit": 0.75
+      },
+      "reference.feature_5": {
+        "genuine": 0.9474,
+        "counterfeit": 0.5833
+      },
+      "reference.feature_6": {
+        "genuine": 0.8421,
+        "counterfeit": 0.5833
+      },
+      "reference.feature_7": {
+        "genuine": 1.0,
+        "counterfeit": 0.9167
+      },
+      "serial.format": {
+        "genuine": 0.0,
+        "counterfeit": 0.0
+      },
+      "serial.panel": {
+        "genuine": 0.8947,
+        "counterfeit": 1.0
+      }
+    },
+    "disclaimer": "Measured on the public reference image corpus only. Note-level leakage between templates and test images is possible because the corpus is small and the template crops originate from the same study. Not a bank-grade validation result."
+  },
+  "rows": [
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s1.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.87963,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.74457,
+          "confidence": 0.905405,
+          "detail": "template similarity avg=0.745 max=0.968 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.656899,
+          "confidence": 1.0,
+          "detail": "template similarity avg=0.657 max=0.883 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.715085,
+          "confidence": 0.888554,
+          "detail": "template similarity avg=0.715 max=0.872 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.538162,
+          "confidence": 0.934307,
+          "detail": "template similarity avg=0.538 max=0.885 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.719388,
+          "confidence": 0.811321,
+          "detail": "template similarity avg=0.719 max=0.967 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.715463,
+          "confidence": 0.777778,
+          "detail": "template similarity avg=0.715 max=0.856 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.640263,
+          "confidence": 0.96875,
+          "detail": "template similarity avg=0.640 max=0.974 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.644633,
+          "detail": "serial read 'LAN0240723NK' does not match the format but OCR confidence 0.64 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s10.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.87963,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.599297,
+          "confidence": 0.822581,
+          "detail": "template similarity avg=0.599 max=0.801 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.611111,
+          "confidence": 0.75,
+          "detail": "template similarity avg=0.611 max=0.790 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.69354,
+          "confidence": 0.87013,
+          "detail": "template similarity avg=0.694 max=0.802 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.621101,
+          "confidence": 0.911475,
+          "detail": "template similarity avg=0.621 max=0.702 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.706159,
+          "confidence": 0.916667,
+          "detail": "template similarity avg=0.706 max=0.803 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.535434,
+          "confidence": 0.820144,
+          "detail": "template similarity avg=0.535 max=0.759 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.664823,
+          "confidence": 0.907692,
+          "detail": "template similarity avg=0.665 max=0.793 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.681431,
+          "detail": "serial read 'DANEIRG150730' does not match the format but OCR confidence 0.68 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s2.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "RESCAN",
+      "evidence_score": 0.87963,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 13.6% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.558922,
+          "confidence": 0.902256,
+          "detail": "template similarity avg=0.559 max=0.934 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.517989,
+          "confidence": 0.956332,
+          "detail": "template similarity avg=0.518 max=0.753 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.680834,
+          "confidence": 0.810811,
+          "detail": "template similarity avg=0.681 max=0.850 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.70476,
+          "confidence": 0.949875,
+          "detail": "template similarity avg=0.705 max=0.930 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.719864,
+          "confidence": 0.944444,
+          "detail": "template similarity avg=0.720 max=0.870 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.577761,
+          "confidence": 0.966981,
+          "detail": "template similarity avg=0.578 max=0.762 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.648979,
+          "confidence": 0.989209,
+          "detail": "template similarity avg=0.649 max=0.877 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.7737,
+          "detail": "serial read 'SANE33606048OMV' does not match the format but OCR confidence 0.77 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s3.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.87963,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.689149,
+          "confidence": 0.8,
+          "detail": "template similarity avg=0.689 max=0.949 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.579522,
+          "confidence": 0.958333,
+          "detail": "template similarity avg=0.580 max=0.734 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.697208,
+          "confidence": 0.881119,
+          "detail": "template similarity avg=0.697 max=0.839 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.613983,
+          "confidence": 0.942857,
+          "detail": "template similarity avg=0.614 max=0.854 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.731268,
+          "confidence": 0.896104,
+          "detail": "template similarity avg=0.731 max=0.891 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.740518,
+          "confidence": 0.961957,
+          "detail": "template similarity avg=0.741 max=0.944 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.662579,
+          "confidence": 0.957447,
+          "detail": "template similarity avg=0.663 max=0.955 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.47343,
+          "confidence": 1.0,
+          "detail": "bleed-line density 4.91 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.762766,
+          "detail": "serial read 'CBANKO9038045KA' does not match the format but OCR confidence 0.76 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s4.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "SUSPECT",
+      "evidence_score": 0.744444,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.729532,
+          "confidence": 0.7,
+          "detail": "template similarity avg=0.730 max=0.971 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.771982,
+          "confidence": 0.916667,
+          "detail": "template similarity avg=0.772 max=0.928 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.665238,
+          "confidence": 0.891813,
+          "detail": "template similarity avg=0.665 max=0.908 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.635715,
+          "confidence": 0.433333,
+          "detail": "template similarity avg=0.636 max=0.716 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "FAIL",
+          "score": 0.359193,
+          "confidence": 0.333333,
+          "detail": "template similarity avg=0.359 max=0.399 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.727845,
+          "confidence": 0.958042,
+          "detail": "template similarity avg=0.728 max=0.935 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.47343,
+          "confidence": 1.0,
+          "detail": "bleed-line density 4.91 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.444444,
+          "confidence": 1.0,
+          "detail": "bleed-line density 4.90 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.989959,
+          "confidence": 0.989959,
+          "detail": "serial '0906806MT' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s5.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.87963,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.719846,
+          "confidence": 1.0,
+          "detail": "template similarity avg=0.720 max=0.738 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.777714,
+          "confidence": 0.4,
+          "detail": "template similarity avg=0.778 max=0.778 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.717715,
+          "confidence": 0.795349,
+          "detail": "template similarity avg=0.718 max=0.955 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.723319,
+          "confidence": 0.868235,
+          "detail": "template similarity avg=0.723 max=0.959 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.804768,
+          "confidence": 0.970588,
+          "detail": "template similarity avg=0.805 max=0.937 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.717775,
+          "confidence": 0.727273,
+          "detail": "template similarity avg=0.718 max=0.843 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.66857,
+          "confidence": 0.9875,
+          "detail": "template similarity avg=0.669 max=0.936 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.563056,
+          "detail": "serial read 'BANY9187RS4649' does not match the format but OCR confidence 0.56 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s6.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.87963,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.590715,
+          "confidence": 0.815789,
+          "detail": "template similarity avg=0.591 max=0.725 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.529003,
+          "confidence": 0.860465,
+          "detail": "template similarity avg=0.529 max=0.599 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.71712,
+          "confidence": 0.760234,
+          "detail": "template similarity avg=0.717 max=0.745 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.706139,
+          "confidence": 0.846154,
+          "detail": "template similarity avg=0.706 max=0.803 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.713004,
+          "confidence": 0.814815,
+          "detail": "template similarity avg=0.713 max=0.811 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.701529,
+          "confidence": 0.707692,
+          "detail": "template similarity avg=0.702 max=0.853 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.5995,
+          "confidence": 0.866142,
+          "detail": "template similarity avg=0.600 max=0.675 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.793224,
+          "detail": "serial read 'ERANKO9277396CN' does not match the format but OCR confidence 0.79 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s7.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "SUSPECT",
+      "evidence_score": 0.805556,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.64159,
+          "confidence": 0.830986,
+          "detail": "template similarity avg=0.642 max=0.710 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.512885,
+          "confidence": 0.761194,
+          "detail": "template similarity avg=0.513 max=0.668 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.720719,
+          "confidence": 0.861607,
+          "detail": "template similarity avg=0.721 max=0.818 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.663336,
+          "confidence": 0.834615,
+          "detail": "template similarity avg=0.663 max=0.791 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.657508,
+          "confidence": 0.772727,
+          "detail": "template similarity avg=0.658 max=0.814 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.490949,
+          "confidence": 0.627907,
+          "detail": "template similarity avg=0.491 max=0.619 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.662234,
+          "confidence": 0.90099,
+          "detail": "template similarity avg=0.662 max=0.832 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.280702,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.47 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "FAIL",
+          "score": 0.888889,
+          "confidence": 0.888889,
+          "detail": "8 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.641571,
+          "detail": "serial read 'CBANKON8KB723020' does not match the format but OCR confidence 0.64 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s8.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "REVIEW",
+      "evidence_score": 0.831481,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_MISSING"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.610502,
+          "confidence": 0.707317,
+          "detail": "template similarity avg=0.611 max=0.672 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.734608,
+          "confidence": 0.668919,
+          "detail": "template similarity avg=0.735 max=0.809 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.652683,
+          "confidence": 0.777251,
+          "detail": "template similarity avg=0.653 max=0.747 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.697325,
+          "confidence": 0.657895,
+          "detail": "template similarity avg=0.697 max=0.817 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.587331,
+          "confidence": 0.738095,
+          "detail": "template similarity avg=0.587 max=0.744 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.66732,
+          "confidence": 0.831169,
+          "detail": "template similarity avg=0.667 max=0.835 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.183575,
+          "confidence": 1.0,
+          "detail": "bleed-line density 4.78 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.814894,
+          "detail": "serial read 'BANK.D7GV012405' does not match the format but OCR confidence 0.81 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\500_dataset\\500_s9.jpg",
+      "denomination": 500,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.87963,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.60302,
+          "confidence": 0.6,
+          "detail": "template similarity avg=0.603 max=0.660 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.84393,
+          "confidence": 0.984127,
+          "detail": "template similarity avg=0.844 max=0.912 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.550953,
+          "confidence": 0.590062,
+          "detail": "template similarity avg=0.551 max=0.628 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.654631,
+          "confidence": 0.841509,
+          "detail": "template similarity avg=0.655 max=0.758 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.720432,
+          "confidence": 0.771429,
+          "detail": "template similarity avg=0.720 max=0.773 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.572346,
+          "confidence": 0.80303,
+          "detail": "template similarity avg=0.572 max=0.738 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.70305,
+          "confidence": 0.853659,
+          "detail": "template similarity avg=0.703 max=0.780 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.763285,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.04 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.962963,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.17 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.711928,
+          "detail": "serial read 'CEBANCON9AM310605' does not match the format but OCR confidence 0.71 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\500\\500_f1.jpg",
+      "denomination": 500,
+      "label": "counterfeit",
+      "result": "SUSPECT",
+      "evidence_score": 0.609259,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.581144,
+          "confidence": 0.982833,
+          "detail": "template similarity avg=0.581 max=0.733 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.651386,
+          "confidence": 0.95122,
+          "detail": "template similarity avg=0.651 max=0.838 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.59496,
+          "confidence": 0.945596,
+          "detail": "template similarity avg=0.595 max=0.922 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.69257,
+          "confidence": 0.909091,
+          "detail": "template similarity avg=0.693 max=0.829 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.74235,
+          "confidence": 0.946237,
+          "detail": "template similarity avg=0.742 max=0.943 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.633379,
+          "confidence": 0.98913,
+          "detail": "template similarity avg=0.633 max=0.954 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 3.17 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 3.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.648669,
+          "detail": "serial read 'CBANKOY9038045KA' does not match the format but OCR confidence 0.65 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\500\\500_f2.jpg",
+      "denomination": 500,
+      "label": "counterfeit",
+      "result": "RESCAN",
+      "evidence_score": 0.5,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 13.8% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.597476,
+          "confidence": 0.892308,
+          "detail": "template similarity avg=0.597 max=0.927 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.687892,
+          "confidence": 0.969789,
+          "detail": "template similarity avg=0.688 max=0.916 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.675084,
+          "confidence": 0.955145,
+          "detail": "template similarity avg=0.675 max=0.846 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_6": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.652598,
+          "confidence": 0.98524,
+          "detail": "template similarity avg=0.653 max=0.867 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 3.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 3.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.880643,
+          "confidence": 0.880643,
+          "detail": "serial '33605048OMV' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\500\\500_f3.jpg",
+      "denomination": 500,
+      "label": "counterfeit",
+      "result": "SUSPECT",
+      "evidence_score": 0.672222,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.710588,
+          "confidence": 0.99,
+          "detail": "template similarity avg=0.711 max=0.882 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.713096,
+          "confidence": 0.972727,
+          "detail": "template similarity avg=0.713 max=0.872 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.568062,
+          "confidence": 0.96837,
+          "detail": "template similarity avg=0.568 max=0.885 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.724409,
+          "confidence": 0.788462,
+          "detail": "template similarity avg=0.724 max=0.841 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.615044,
+          "confidence": 0.96319,
+          "detail": "template similarity avg=0.615 max=0.947 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 3.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.605362,
+          "detail": "serial read 'LAA0240723NK' does not match the format but OCR confidence 0.61 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\500\\500_f4.jpg",
+      "denomination": 500,
+      "label": "counterfeit",
+      "result": "RESCAN",
+      "evidence_score": 0.561111,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 13.6% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.675218,
+          "confidence": 0.92638,
+          "detail": "template similarity avg=0.675 max=0.926 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.680438,
+          "confidence": 0.773869,
+          "detail": "template similarity avg=0.680 max=0.829 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.64224,
+          "confidence": 0.941176,
+          "detail": "template similarity avg=0.642 max=0.807 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.658385,
+          "confidence": 0.953052,
+          "detail": "template similarity avg=0.658 max=0.760 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.66101,
+          "confidence": 0.966543,
+          "detail": "template similarity avg=0.661 max=0.871 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 3.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 3.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.82228,
+          "detail": "serial read 'SANE33606048OMV' does not match the format but OCR confidence 0.82 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\500\\500_f5.jpg",
+      "denomination": 500,
+      "label": "counterfeit",
+      "result": "SUSPECT",
+      "evidence_score": 0.624074,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.689738,
+          "confidence": 0.963746,
+          "detail": "template similarity avg=0.690 max=0.872 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.54075,
+          "confidence": 0.970874,
+          "detail": "template similarity avg=0.541 max=0.884 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.751676,
+          "confidence": 0.882883,
+          "detail": "template similarity avg=0.752 max=0.886 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.637027,
+          "confidence": 0.968553,
+          "detail": "template similarity avg=0.637 max=0.946 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 3.00 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.659489,
+          "detail": "serial read 'LAN0240723NK' does not match the format but OCR confidence 0.66 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\500\\500_f6.jpg",
+      "denomination": 500,
+      "label": "counterfeit",
+      "result": "REVIEW",
+      "evidence_score": 0.818519,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_MISSING"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.608949,
+          "confidence": 0.814286,
+          "detail": "template similarity avg=0.609 max=0.900 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.593786,
+          "confidence": 0.969957,
+          "detail": "template similarity avg=0.594 max=0.733 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.653511,
+          "confidence": 0.895833,
+          "detail": "template similarity avg=0.654 max=0.838 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.640604,
+          "confidence": 0.900763,
+          "detail": "template similarity avg=0.641 max=0.923 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.753461,
+          "confidence": 0.833333,
+          "detail": "template similarity avg=0.753 max=0.822 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.672666,
+          "confidence": 0.978339,
+          "detail": "template similarity avg=0.673 max=0.955 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.47343,
+          "confidence": 1.0,
+          "detail": "bleed-line density 4.91 (expected 4.70-5.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 4.70-5.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.973258,
+          "confidence": 0.973258,
+          "detail": "serial '9038045KA' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s1.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.866667,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.697727,
+          "confidence": 0.919118,
+          "detail": "template similarity avg=0.698 max=0.962 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.504218,
+          "confidence": 0.985714,
+          "detail": "template similarity avg=0.504 max=0.966 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.591822,
+          "confidence": 0.839117,
+          "detail": "template similarity avg=0.592 max=0.963 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.686155,
+          "confidence": 0.903226,
+          "detail": "template similarity avg=0.686 max=0.858 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.671978,
+          "confidence": 0.827586,
+          "detail": "template similarity avg=0.672 max=0.861 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.585399,
+          "confidence": 0.784314,
+          "detail": "template similarity avg=0.585 max=0.813 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.550961,
+          "confidence": 0.976744,
+          "detail": "template similarity avg=0.551 max=0.929 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.994442,
+          "confidence": 0.994442,
+          "detail": "serial '2BE904066' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s2.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.866667,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.631884,
+          "confidence": 0.9875,
+          "detail": "template similarity avg=0.632 max=0.970 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.516459,
+          "confidence": 0.90411,
+          "detail": "template similarity avg=0.516 max=0.781 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.481945,
+          "confidence": 0.936975,
+          "detail": "template similarity avg=0.482 max=0.895 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.470887,
+          "confidence": 0.948795,
+          "detail": "template similarity avg=0.471 max=0.893 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.686338,
+          "confidence": 0.953488,
+          "detail": "template similarity avg=0.686 max=0.945 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.428739,
+          "confidence": 0.666667,
+          "detail": "template similarity avg=0.429 max=0.686 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.644422,
+          "confidence": 0.989091,
+          "detail": "template similarity avg=0.644 max=0.965 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.222222,
+          "confidence": 1.0,
+          "detail": "bleed-line density 6.80 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 0.888889,
+          "detail": "10 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.983827,
+          "confidence": 0.983827,
+          "detail": "serial '176643DM40' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s3.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "RESCAN",
+      "evidence_score": 0.87963,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 10.9% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.739818,
+          "confidence": 0.922581,
+          "detail": "template similarity avg=0.740 max=0.875 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.594082,
+          "confidence": 0.977941,
+          "detail": "template similarity avg=0.594 max=0.927 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.692851,
+          "confidence": 0.968858,
+          "detail": "template similarity avg=0.693 max=0.935 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.726688,
+          "confidence": 0.922652,
+          "detail": "template similarity avg=0.727 max=0.907 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.675759,
+          "confidence": 0.990566,
+          "detail": "template similarity avg=0.676 max=0.936 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.654868,
+          "confidence": 0.777778,
+          "detail": "template similarity avg=0.655 max=0.899 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.752967,
+          "confidence": 0.915751,
+          "detail": "template similarity avg=0.753 max=0.970 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 0.888889,
+          "detail": "10 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.750099,
+          "detail": "serial read 'SANKO38318919BR' does not match the format but OCR confidence 0.75 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s4.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "RESCAN",
+      "evidence_score": 0.87963,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 11.4% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.619448,
+          "confidence": 0.804348,
+          "detail": "template similarity avg=0.619 max=0.719 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.510718,
+          "confidence": 0.985185,
+          "detail": "template similarity avg=0.511 max=0.787 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.640398,
+          "confidence": 0.960317,
+          "detail": "template similarity avg=0.640 max=0.770 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.61248,
+          "confidence": 0.925532,
+          "detail": "template similarity avg=0.612 max=0.825 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.727528,
+          "confidence": 0.85,
+          "detail": "template similarity avg=0.728 max=0.920 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.48216,
+          "confidence": 0.841463,
+          "detail": "template similarity avg=0.482 max=0.787 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.675459,
+          "confidence": 0.996324,
+          "detail": "template similarity avg=0.675 max=0.913 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.743877,
+          "detail": "serial read 'FANT199410105CT' does not match the format but OCR confidence 0.74 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s5.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "RESCAN",
+      "evidence_score": 0.87963,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 11.7% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.677787,
+          "confidence": 0.938356,
+          "detail": "template similarity avg=0.678 max=0.842 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.488001,
+          "confidence": 0.978903,
+          "detail": "template similarity avg=0.488 max=0.931 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.593539,
+          "confidence": 0.924686,
+          "detail": "template similarity avg=0.594 max=0.830 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.717072,
+          "confidence": 0.912037,
+          "detail": "template similarity avg=0.717 max=0.955 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.716551,
+          "confidence": 0.991228,
+          "detail": "template similarity avg=0.717 max=0.888 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.50516,
+          "confidence": 0.878261,
+          "detail": "template similarity avg=0.505 max=0.801 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.63288,
+          "confidence": 0.941748,
+          "detail": "template similarity avg=0.633 max=0.816 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.588325,
+          "detail": "serial read 'BANKO000000OAA' does not match the format but OCR confidence 0.59 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s6.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "PASS",
+      "evidence_score": 0.87963,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "ALL_MANDATORY_PASSED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.594858,
+          "confidence": 0.84375,
+          "detail": "template similarity avg=0.595 max=0.758 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.61891,
+          "confidence": 0.727273,
+          "detail": "template similarity avg=0.619 max=0.701 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.657622,
+          "confidence": 0.9,
+          "detail": "template similarity avg=0.658 max=0.785 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.646592,
+          "confidence": 0.798913,
+          "detail": "template similarity avg=0.647 max=0.697 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.673188,
+          "confidence": 0.833333,
+          "detail": "template similarity avg=0.673 max=0.832 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.522639,
+          "confidence": 0.819444,
+          "detail": "template similarity avg=0.523 max=0.936 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.690224,
+          "confidence": 0.97318,
+          "detail": "template similarity avg=0.690 max=0.967 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.72683,
+          "detail": "serial read 'BANT9079925AC' does not match the format but OCR confidence 0.73 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s7.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "SUSPECT",
+      "evidence_score": 0.805556,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.682478,
+          "confidence": 0.688679,
+          "detail": "template similarity avg=0.682 max=0.823 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.460132,
+          "confidence": 0.705882,
+          "detail": "template similarity avg=0.460 max=0.692 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.490422,
+          "confidence": 0.875,
+          "detail": "template similarity avg=0.490 max=0.817 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.613602,
+          "confidence": 0.678571,
+          "detail": "template similarity avg=0.614 max=0.815 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.620961,
+          "confidence": 0.6,
+          "detail": "template similarity avg=0.621 max=0.786 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "FAIL",
+          "score": 0.375172,
+          "confidence": 0.727273,
+          "detail": "template similarity avg=0.375 max=0.618 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.543911,
+          "confidence": 0.727273,
+          "detail": "template similarity avg=0.544 max=0.626 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.280702,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.47 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.635442,
+          "detail": "serial read 'LNKCT3MH224585' does not match the format but OCR confidence 0.64 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s8.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "SUSPECT",
+      "evidence_score": 0.768519,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.628876,
+          "confidence": 0.755814,
+          "detail": "template similarity avg=0.629 max=0.736 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.472245,
+          "confidence": 0.903226,
+          "detail": "template similarity avg=0.472 max=0.628 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.587119,
+          "confidence": 0.868545,
+          "detail": "template similarity avg=0.587 max=0.815 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.677218,
+          "confidence": 0.882653,
+          "detail": "template similarity avg=0.677 max=0.751 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.778576,
+          "confidence": 0.717391,
+          "detail": "template similarity avg=0.779 max=0.838 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.473874,
+          "confidence": 0.6,
+          "detail": "template similarity avg=0.474 max=0.790 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.636181,
+          "confidence": 0.746575,
+          "detail": "template similarity avg=0.636 max=0.733 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.111111,
+          "confidence": 1.0,
+          "detail": "bleed-line density 6.75 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 4.40 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.659435,
+          "detail": "serial read 'AAE3636AS0648' does not match the format but OCR confidence 0.66 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Dataset\\2000_dataset\\2000_s9.jpg",
+      "denomination": 2000,
+      "label": "genuine",
+      "result": "RESCAN",
+      "evidence_score": 0.657407,
+      "quality_ok": false,
+      "quality_reasons": [
+        "resolution 947x361 below minimum 900x400",
+        "specular glare covers 8.1% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.588372,
+          "confidence": 0.742424,
+          "detail": "template similarity avg=0.588 max=0.717 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.417605,
+          "confidence": 0.886364,
+          "detail": "template similarity avg=0.418 max=0.658 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.597029,
+          "confidence": 0.806667,
+          "detail": "template similarity avg=0.597 max=0.808 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.688304,
+          "confidence": 0.785714,
+          "detail": "template similarity avg=0.688 max=0.832 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "FAIL",
+          "score": 0.469773,
+          "confidence": 0.754386,
+          "detail": "template similarity avg=0.470 max=0.553 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "FAIL",
+          "score": 0.283427,
+          "confidence": 0.492308,
+          "detail": "template similarity avg=0.283 max=0.486 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.666433,
+          "confidence": 0.928205,
+          "detail": "template similarity avg=0.666 max=0.761 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.222222,
+          "confidence": 1.0,
+          "detail": "bleed-line density 6.80 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "FAIL",
+          "score": 0.888889,
+          "confidence": 0.888889,
+          "detail": "8 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.837334,
+          "detail": "serial read '60832798CB' does not match the format but OCR confidence 0.84 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\2000\\2000_f1.jpg",
+      "denomination": 2000,
+      "label": "counterfeit",
+      "result": "RESCAN",
+      "evidence_score": 0.672222,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 11.3% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.67184,
+          "confidence": 0.927083,
+          "detail": "template similarity avg=0.672 max=0.843 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.670682,
+          "confidence": 0.952191,
+          "detail": "template similarity avg=0.671 max=0.850 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.729277,
+          "confidence": 0.897436,
+          "detail": "template similarity avg=0.729 max=0.960 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.563781,
+          "confidence": 0.852273,
+          "detail": "template similarity avg=0.564 max=0.787 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.657028,
+          "confidence": 0.992674,
+          "detail": "template similarity avg=0.657 max=0.914 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.778124,
+          "detail": "serial read 'FANT05CT199410' does not match the format but OCR confidence 0.78 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\2000\\2000_f2.jpg",
+      "denomination": 2000,
+      "label": "counterfeit",
+      "result": "SUSPECT",
+      "evidence_score": 0.659259,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.660807,
+          "confidence": 1.0,
+          "detail": "template similarity avg=0.661 max=0.970 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.45712,
+          "confidence": 0.807377,
+          "detail": "template similarity avg=0.457 max=0.895 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.487424,
+          "confidence": 0.920973,
+          "detail": "template similarity avg=0.487 max=0.922 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.588543,
+          "confidence": 0.908046,
+          "detail": "template similarity avg=0.589 max=0.912 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.689655,
+          "confidence": 0.989091,
+          "detail": "template similarity avg=0.690 max=0.965 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.222222,
+          "confidence": 1.0,
+          "detail": "bleed-line density 6.80 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 0.888889,
+          "detail": "10 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.979603,
+          "confidence": 0.979603,
+          "detail": "serial '3DM1766440' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\2000\\2000_f3.jpg",
+      "denomination": 2000,
+      "label": "counterfeit",
+      "result": "RESCAN",
+      "evidence_score": 0.672222,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 10.9% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.546741,
+          "confidence": 0.948529,
+          "detail": "template similarity avg=0.547 max=0.818 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.680675,
+          "confidence": 0.890728,
+          "detail": "template similarity avg=0.681 max=0.856 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.601889,
+          "confidence": 0.866109,
+          "detail": "template similarity avg=0.602 max=0.873 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.540796,
+          "confidence": 0.774194,
+          "detail": "template similarity avg=0.541 max=0.875 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.751528,
+          "confidence": 0.978022,
+          "detail": "template similarity avg=0.752 max=0.968 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 4.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 0.888889,
+          "detail": "10 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.732799,
+          "detail": "serial read 'BANED38318919BR' does not match the format but OCR confidence 0.73 is below 0.85"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\2000\\2000_f4.jpg",
+      "denomination": 2000,
+      "label": "counterfeit",
+      "result": "RESCAN",
+      "evidence_score": 0.611111,
+      "quality_ok": false,
+      "quality_reasons": [
+        "specular glare covers 11.3% of the frame"
+      ],
+      "reasons": [
+        "INSUFFICIENT_IMAGE_QUALITY"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.594351,
+          "confidence": 0.807692,
+          "detail": "template similarity avg=0.594 max=0.733 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.658897,
+          "confidence": 0.949612,
+          "detail": "template similarity avg=0.659 max=0.770 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.736174,
+          "confidence": 0.974026,
+          "detail": "template similarity avg=0.736 max=0.919 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.687933,
+          "confidence": 0.992727,
+          "detail": "template similarity avg=0.688 max=0.914 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 5.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.981761,
+          "confidence": 0.981761,
+          "detail": "serial '05CT19941' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\2000\\2000_f5.jpg",
+      "denomination": 2000,
+      "label": "counterfeit",
+      "result": "SUSPECT",
+      "evidence_score": 0.562963,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_FAILED"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.659336,
+          "confidence": 0.857143,
+          "detail": "template similarity avg=0.659 max=0.830 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.64299,
+          "confidence": 0.817708,
+          "detail": "template similarity avg=0.643 max=0.833 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_5": {
+          "status": "PASS",
+          "score": 0.654146,
+          "confidence": 0.794118,
+          "detail": "template similarity avg=0.654 max=0.864 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "reference.feature_6": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_7": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "FAIL",
+          "score": 0.0,
+          "confidence": 1.0,
+          "detail": "bleed-line density 4.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.995341,
+          "confidence": 0.995341,
+          "detail": "serial '9079925AC' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    },
+    {
+      "path": "C:\\Users\\hasan\\AppData\\Local\\Temp\\fcds\\Project_files\\Fake Notes\\2000\\2000_f6.jpg",
+      "denomination": 2000,
+      "label": "counterfeit",
+      "result": "REVIEW",
+      "evidence_score": 0.818519,
+      "quality_ok": true,
+      "quality_reasons": [],
+      "reasons": [
+        "MANDATORY_EVIDENCE_MISSING"
+      ],
+      "evidence": {
+        "reference.feature_1": {
+          "status": "PASS",
+          "score": 0.716992,
+          "confidence": 0.949275,
+          "detail": "template similarity avg=0.717 max=0.962 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_2": {
+          "status": "PASS",
+          "score": 0.495657,
+          "confidence": 0.965517,
+          "detail": "template similarity avg=0.496 max=0.922 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_3": {
+          "status": "PASS",
+          "score": 0.58445,
+          "confidence": 0.990506,
+          "detail": "template similarity avg=0.584 max=0.843 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_4": {
+          "status": "PASS",
+          "score": 0.71042,
+          "confidence": 0.89071,
+          "detail": "template similarity avg=0.710 max=0.858 (threshold avg>=0.45 or max>=0.79)"
+        },
+        "reference.feature_5": {
+          "status": "INCONCLUSIVE",
+          "score": null,
+          "confidence": 0.2,
+          "detail": "none of the reference templates could be located in the expected region"
+        },
+        "reference.feature_6": {
+          "status": "PASS",
+          "score": 0.545363,
+          "confidence": 0.791667,
+          "detail": "template similarity avg=0.545 max=0.753 (threshold avg>=0.40 or max>=0.79)"
+        },
+        "reference.feature_7": {
+          "status": "PASS",
+          "score": 0.558559,
+          "confidence": 0.97377,
+          "detail": "template similarity avg=0.559 max=0.929 (threshold avg>=0.50 or max>=0.79)"
+        },
+        "ink.bleed_left": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "ink.bleed_right": {
+          "status": "PASS",
+          "score": 0.666667,
+          "confidence": 1.0,
+          "detail": "bleed-line density 7.00 (expected 6.70-7.60)"
+        },
+        "serial.panel": {
+          "status": "PASS",
+          "score": 1.0,
+          "confidence": 1.0,
+          "detail": "9 character-sized glyphs detected (expected 9)"
+        },
+        "serial.format": {
+          "status": "FAIL",
+          "score": 0.994477,
+          "confidence": 0.994477,
+          "detail": "serial '2BE904066' does not match format ^[A-Z]{2,3}[0-9]{6}$"
+        },
+        "classifier.denomination": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no denomination classifier is deployed"
+        },
+        "anomaly.unseen": {
+          "status": "UNAVAILABLE",
+          "score": null,
+          "confidence": null,
+          "detail": "no anomaly-detection model is deployed for this profile"
+        }
+      }
+    }
+  ]
+}

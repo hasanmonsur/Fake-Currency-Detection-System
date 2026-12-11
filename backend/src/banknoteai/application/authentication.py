@@ -1,0 +1,446 @@
+"""Authentication use case: capture -> vision evidence -> decision -> audit -> outbox."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+import cv2
+import numpy as np
+
+from ..domain.decision import DecisionEngine
+from ..domain.enums import (
+    AuthenticationResult,
+    CaptureChannel,
+    DeviceStatus,
+    ReasonCode,
+    Severity,
+)
+from ..domain.errors import NotAuthorizedError, PolicyViolation
+from ..domain.models import (
+    Decision,
+    DecisionContext,
+    DecisionRequest,
+    Evidence,
+    Reason,
+)
+from ..infrastructure.db.models import DecisionRecord
+from .ports import (
+    EvidenceStorePort,
+    ProfileProviderPort,
+    UnitOfWork,
+    VisionPipelinePort,
+)
+
+UowFactory = Callable[[], UnitOfWork]
+
+REVIEW_OUTCOMES = {
+    "CONFIRMED_GENUINE",
+    "CONFIRMED_COUNTERFEIT",
+    "ESCALATED_TO_BRANCH",
+    "RETURNED_FOR_RESCAN",
+}
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _json_safe(payload: Any) -> Any:
+    """Round-trip through JSON so numpy scalars never reach a JSON column."""
+    return json.loads(json.dumps(payload, default=str))
+
+
+class AuthenticationService:
+    def __init__(
+        self,
+        uow_factory: UowFactory,
+        profiles: ProfileProviderPort,
+        pipeline: VisionPipelinePort,
+        evidence_store: EvidenceStorePort,
+        *,
+        min_confidence: float = 0.0,
+        engine: DecisionEngine | None = None,
+        max_upload_bytes: int = 25 * 1024 * 1024,
+        allowed_image_types: Sequence[str] = (
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/tiff",
+        ),
+    ) -> None:
+        self.uow_factory = uow_factory
+        self.profiles = profiles
+        self.pipeline = pipeline
+        self.evidence_store = evidence_store
+        self.min_confidence = min_confidence
+        self.engine = engine or DecisionEngine()
+        self.max_upload_bytes = max_upload_bytes
+        self.allowed_image_types = set(allowed_image_types)
+
+    # ------------------------------------------------------------------
+    def analyze_session(self, *, session_id: str, actor: Any) -> tuple[DecisionRecord, Decision]:
+        with self.uow_factory() as uow:
+            capture = uow.sessions.get(session_id)
+            if capture is None:
+                raise PolicyViolation("unknown capture session")
+            if capture.status != "CAPTURED":
+                raise PolicyViolation("capture must be completed before analysis")
+            if capture.operator_id != actor.id and actor.role not in ("ADMIN", "SERVICE"):
+                raise NotAuthorizedError("session belongs to another operator")
+            frames = list(uow.frames.for_session(session_id))
+            device_status = DeviceStatus.OK
+            if capture.device_id:
+                device = uow.devices.get(capture.device_id)
+                if device is not None:
+                    device_status = DeviceStatus(device.status)
+
+        profile = self.profiles.get(capture.profile_key) if capture.profile_key else None
+
+        rgb = next((f for f in frames if f.channel == CaptureChannel.RGB_FRONT.value), None)
+        quality: dict[str, Any] = {}
+        evidence: list[Evidence] = []
+
+        if profile is not None:
+            if rgb is not None:
+                data = self.evidence_store.get(rgb.storage_key, expected_sha256=rgb.sha256)
+                image = _decode_image(data)
+                outcome = self.pipeline.verify(profile, image)
+                evidence = outcome.evidence
+                quality = outcome.preprocessed.quality.to_dict()
+            context = self._context(profile, frames, device_status, quality, rgb is not None)
+            decision = self.engine.evaluate(
+                DecisionRequest(
+                    context=context,
+                    evidence=evidence,
+                    mandatory_feature_ids=[f.id for f in profile.mandatory_features],
+                    weights=profile.weights,
+                    policy=profile.policy,
+                    profile_key=profile.key,
+                    minimum_confidence=self.min_confidence,
+                )
+            )
+        else:
+            decision = self._unsupported_decision(capture.profile_key, quality)
+
+        record = self._persist(
+            decision=decision,
+            profile=profile,
+            profile_key=capture.profile_key or "UNKNOWN",
+            actor=actor,
+            device_id=capture.device_id,
+            session_id=session_id,
+            evidence_refs=[f.storage_key for f in frames],
+            image_sha256=rgb.sha256 if rgb else None,
+            quality=quality,
+        )
+        return record, decision
+
+    # ------------------------------------------------------------------
+    def analyze_upload(
+        self,
+        *,
+        profile_key: str,
+        image_bytes: bytes,
+        content_type: str,
+        actor: Any,
+        device_id: str | None = None,
+    ) -> tuple[DecisionRecord, Decision]:
+        if not image_bytes or len(image_bytes) > self.max_upload_bytes:
+            raise PolicyViolation("image size outside permitted range")
+        if content_type not in self.allowed_image_types:
+            raise PolicyViolation("unsupported image type")
+        image = _decode_image(image_bytes)
+        profile = self.profiles.get(profile_key)
+        stored = self.evidence_store.put(image_bytes, content_type=content_type)
+        quality: dict[str, Any] = {}
+        evidence: list[Evidence] = []
+        if profile is not None:
+            image = _decode_image(image_bytes)
+            outcome = self.pipeline.verify(profile, image)
+            evidence = outcome.evidence
+            quality = outcome.preprocessed.quality.to_dict()
+            context = DecisionContext(
+                image_quality_ok=outcome.preprocessed.quality.ok,
+                image_quality_score=outcome.preprocessed.quality.score,
+                image_quality_detail="; ".join(outcome.preprocessed.quality.reasons),
+                acquisition_complete=all(
+                    c == CaptureChannel.RGB_FRONT for c in profile.required_channels
+                ),
+                missing_channels=tuple(
+                    c for c in profile.required_channels if c != CaptureChannel.RGB_FRONT
+                ),
+            )
+            decision = self.engine.evaluate(
+                DecisionRequest(
+                    context=context,
+                    evidence=evidence,
+                    mandatory_feature_ids=[f.id for f in profile.mandatory_features],
+                    weights=profile.weights,
+                    policy=profile.policy,
+                    profile_key=profile.key,
+                    minimum_confidence=self.min_confidence,
+                )
+            )
+        else:
+            decision = self._unsupported_decision(profile_key, quality)
+
+        record = self._persist(
+            decision=decision,
+            profile=profile,
+            profile_key=profile_key,
+            actor=actor,
+            device_id=device_id,
+            session_id=None,
+            evidence_refs=[stored.storage_key],
+            image_sha256=stored.sha256,
+            quality=quality,
+        )
+        return record, decision
+
+    # ------------------------------------------------------------------
+    def _context(
+        self,
+        profile,
+        frames: Sequence[Any],
+        device_status: DeviceStatus,
+        quality: dict[str, Any],
+        has_rgb: bool,
+    ) -> DecisionContext:
+        if profile is None:
+            return DecisionContext(
+                device_status=device_status,
+                currency_supported=False,
+                unsupported_reason="currency profile is not present in the approved registry",
+            )
+        present = {f.channel for f in frames}
+        required = {str(c) for c in profile.required_channels}
+        missing = tuple(CaptureChannel(c) for c in sorted(required - present))
+        return DecisionContext(
+            device_status=device_status,
+            currency_supported=True,
+            image_quality_ok=bool(quality.get("ok", False)) if has_rgb else False,
+            image_quality_score=quality.get("score"),
+            image_quality_detail=(
+                "; ".join(quality.get("reasons", [])) if has_rgb else "no RGB frame was captured"
+            ),
+            acquisition_complete=not missing,
+            missing_channels=missing,
+        )
+
+    def _unsupported_decision(self, profile_key: str | None, quality: dict[str, Any]) -> Decision:
+        return Decision(
+            result=AuthenticationResult.UNSUPPORTED,
+            evidence_score=0.0,
+            reasons=(
+                Reason(
+                    ReasonCode.UNSUPPORTED_CURRENCY,
+                    f"currency profile {profile_key or 'UNKNOWN'} is not in the approved registry",
+                    Severity.MEDIUM,
+                ),
+            ),
+            evidence=(),
+            policy_version="n/a",
+            profile_key=profile_key,
+        )
+
+    # ------------------------------------------------------------------
+    def _persist(
+        self,
+        *,
+        decision: Decision,
+        profile,
+        profile_key: str,
+        actor: Any,
+        device_id: str | None,
+        session_id: str | None,
+        evidence_refs: list[str],
+        image_sha256: str | None,
+        quality: dict[str, Any],
+    ) -> DecisionRecord:
+        with self.uow_factory() as uow:
+            if session_id:
+                capture_row = uow.sessions.get(session_id)
+                if capture_row is None or capture_row.status != "CAPTURED":
+                    raise PolicyViolation("capture is no longer available for analysis")
+                uow.sessions.commit(capture_row, status="ANALYSED")
+            record = uow.decisions.add(
+                DecisionRecord(
+                    session_id=session_id,
+                    device_id=device_id,
+                    operator_id=actor.id,
+                    profile_key=profile_key,
+                    profile_version=profile.profile_version if profile else "n/a",
+                    result=str(decision.result),
+                    evidence_score=decision.evidence_score,
+                    policy_version=decision.policy_version,
+                    reasons=_json_safe([r.to_dict() for r in decision.reasons]),
+                    evidence=_json_safe([e.to_dict() for e in decision.evidence]),
+                    quality=_json_safe(quality),
+                    evidence_refs=list(evidence_refs),
+                    image_sha256=image_sha256,
+                )
+            )
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="decision.created",
+                resource_type="decision",
+                resource_id=record.id,
+                payload={
+                    "result": str(decision.result),
+                    "evidence_score": decision.evidence_score,
+                    "profile_key": profile_key,
+                    "policy_version": decision.policy_version,
+                    "reasons": [str(r.code) for r in decision.reasons],
+                    "evidence_status": {e.feature_id: str(e.status) for e in decision.evidence},
+                    "image_sha256": image_sha256,
+                },
+            )
+            uow.outbox.add(
+                aggregate_type="decision",
+                aggregate_id=record.id,
+                idempotency_key=f"decision:{record.id}",
+                payload={
+                    "type": "decision.created",
+                    "decision_id": record.id,
+                    "session_id": session_id,
+                    "device_id": device_id,
+                    "profile_key": profile_key,
+                    "profile_version": record.profile_version,
+                    "result": str(decision.result),
+                    "evidence_score": decision.evidence_score,
+                    "policy_version": decision.policy_version,
+                    "reasons": [r.to_dict() for r in decision.reasons],
+                    "evidence": [e.to_dict() for e in decision.evidence],
+                    "image_sha256": image_sha256,
+                    "occurred_at": _utcnow().isoformat(),
+                },
+            )
+            uow.commit()
+            return record
+
+    # ------------------------------------------------------------------
+    def get_decision(self, decision_id: str, actor: Any) -> DecisionRecord:
+        with self.uow_factory() as uow:
+            record = uow.decisions.get(decision_id)
+            if record is None:
+                raise PolicyViolation("decision not found")
+            if actor.role == "OPERATOR" and record.operator_id != actor.id:
+                raise NotAuthorizedError("operators may only read their own decisions")
+            return record
+
+    def list_decisions(
+        self,
+        actor: Any,
+        *,
+        result: str | None = None,
+        profile_key: str | None = None,
+        since: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Sequence[DecisionRecord]:
+        operator_id = actor.id if actor.role == "OPERATOR" else None
+        with self.uow_factory() as uow:
+            return uow.decisions.list(
+                result=result,
+                profile_key=profile_key,
+                operator_id=operator_id,
+                since=since,
+                limit=limit,
+                offset=offset,
+            )
+
+    def dashboard(self) -> dict[str, Any]:
+        from datetime import timedelta
+
+        since = _utcnow() - timedelta(hours=24)
+        with self.uow_factory() as uow:
+            return {
+                "window": "24h",
+                "counts": uow.decisions.counts_by_result(since=since),
+                "pending_sync": uow.outbox.pending_count(),
+            }
+
+
+class ReviewService:
+    """Supervisor disposition of escalated decisions.
+
+    The original decision is never rewritten: the review outcome is stored
+    alongside it so the audit trail keeps both the machine recommendation and the
+    human disposition.
+    """
+
+    def __init__(self, uow_factory: UowFactory) -> None:
+        self.uow_factory = uow_factory
+
+    def review(
+        self,
+        *,
+        decision_id: str,
+        reviewer: Any,
+        outcome: str,
+        comment: str,
+    ) -> DecisionRecord:
+        if reviewer.role not in ("SUPERVISOR", "ADMIN"):
+            raise NotAuthorizedError("only supervisors may review escalated decisions")
+        if outcome not in REVIEW_OUTCOMES:
+            raise PolicyViolation(
+                f"invalid review outcome {outcome!r}; expected one of {sorted(REVIEW_OUTCOMES)}"
+            )
+        if len(comment.strip()) < 5:
+            raise PolicyViolation("a review comment of at least 5 characters is required")
+
+        with self.uow_factory() as uow:
+            record = uow.decisions.get(decision_id)
+            if record is None:
+                raise PolicyViolation("decision not found")
+            if record.result not in (AuthenticationResult.REVIEW, AuthenticationResult.SUSPECT):
+                raise PolicyViolation(
+                    f"decision with result {record.result} does not require review"
+                )
+            if record.reviewed_at is not None:
+                raise PolicyViolation("decision has already been reviewed")
+            uow.decisions.review(
+                record,
+                reviewer_id=reviewer.id,
+                outcome=outcome,
+                comment=comment.strip(),
+            )
+            uow.audit.append(
+                actor=reviewer.username,
+                actor_role=reviewer.role,
+                action="decision.reviewed",
+                resource_type="decision",
+                resource_id=record.id,
+                payload={
+                    "outcome": outcome,
+                    "comment": comment.strip(),
+                    "machine_result": record.result,
+                },
+            )
+            uow.outbox.add(
+                aggregate_type="decision",
+                aggregate_id=record.id,
+                idempotency_key=f"decision-review:{record.id}",
+                payload={
+                    "type": "decision.reviewed",
+                    "decision_id": record.id,
+                    "outcome": outcome,
+                    "comment": comment.strip(),
+                    "reviewer_id": reviewer.id,
+                    "occurred_at": _utcnow().isoformat(),
+                },
+            )
+            uow.commit()
+            return record
+
+
+def _decode_image(data: bytes) -> np.ndarray:
+    buffer = np.frombuffer(data, dtype=np.uint8)
+    image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    if image is None:
+        raise PolicyViolation("stored frame is not a decodable image")
+    return image

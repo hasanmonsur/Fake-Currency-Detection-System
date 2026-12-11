@@ -1,0 +1,165 @@
+"""FastAPI application factory for BankNoteAI.
+
+Creates the ASGI application, registers routers, middleware, exception handlers
+and the lifespan context (database schema init, profile seeding).
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from ..config import Settings, get_settings
+from ..infrastructure.db.session import (
+    create_engine_from_settings,
+    create_session_factory,
+    init_schema,
+)
+from ..infrastructure.registry_provider import seed_profiles
+from .v1 import approvals as v1_approvals
+from .v1 import audit as v1_audit
+from .v1 import auth as v1_auth
+from .v1 import captures as v1_captures
+from .v1 import decisions as v1_decisions
+from .v1 import devices as v1_devices
+from .v1 import models as v1_models
+from .v1 import registry as v1_registry
+from .v1 import review as v1_review
+from .v1 import sync as v1_sync
+from .v1 import users as v1_users
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """Application lifespan: initialise the database schema on startup."""
+    settings = app.state.settings
+    engine = create_engine_from_settings(settings)
+    if settings.env in {"dev", "test"}:
+        init_schema(engine)
+        seed_profiles(create_session_factory(engine), settings.registry_dir)
+    app.state.session_factory = create_session_factory(engine)
+    try:
+        yield
+    finally:
+        engine.dispose()
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    app = FastAPI(
+        title="BankNoteAI Authentication API",
+        description=(
+            "Evidence-based banknote authentication platform for banking "
+            "counter operations. Exposes capture, verification, registry, "
+            "model management, audit and synchronisation endpoints."
+        ),
+        version="0.1.0",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+    app.dependency_overrides[get_settings] = lambda: settings
+
+    @app.get("/health", tags=["operations"])
+    def health():
+        return {"status": "ok", "version": app.version}
+
+    # ------------------------------------------------------------------
+    # Middleware
+    # ------------------------------------------------------------------
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=settings.allowed_hosts,
+    )
+
+    # ------------------------------------------------------------------
+    # Exception handlers
+    # ------------------------------------------------------------------
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request, exc):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": exc.detail, "status_code": exc.status_code},
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(SQLAlchemyError)
+    async def sqlalchemy_exception_handler(request, exc):
+        return JSONResponse(
+            status_code=500,
+            content={"error": "database error", "status_code": 500},
+        )
+
+    # ------------------------------------------------------------------
+    # Routers
+    # ------------------------------------------------------------------
+    app.include_router(v1_auth.router, prefix="/api/v1/auth", tags=["auth"])
+    app.include_router(v1_decisions.router, prefix="/api/v1/decisions", tags=["decisions"])
+    app.include_router(v1_registry.router, prefix="/api/v1/registry", tags=["registry"])
+    app.include_router(v1_models.router, prefix="/api/v1/models", tags=["models"])
+    app.include_router(v1_audit.router, prefix="/api/v1/audit", tags=["audit"])
+    app.include_router(v1_devices.router, prefix="/api/v1/devices", tags=["devices"])
+    app.include_router(v1_sync.router, prefix="/api/v1/sync", tags=["sync"])
+    app.include_router(v1_review.router, prefix="/api/v1/review", tags=["review"])
+    app.include_router(v1_approvals.router, prefix="/api/v1/approvals", tags=["approvals"])
+    app.include_router(v1_users.router, prefix="/api/v1/users", tags=["users"])
+    app.include_router(v1_captures.router, prefix="/api/v1/captures", tags=["captures"])
+
+    # ------------------------------------------------------------------
+    # Custom OpenAPI schema with bearer auth
+    # ------------------------------------------------------------------
+    def custom_openapi():
+        if app.openapi_schema:
+            return app.openapi_schema
+        openapi_schema = get_openapi(
+            title=app.title,
+            version=app.version,
+            description=app.description,
+            routes=app.routes,
+        )
+        app.openapi_schema = openapi_schema
+        return app.openapi_schema
+
+    app.openapi = custom_openapi
+
+    return app
+
+
+app = create_app()
+
+
+def main() -> None:
+    import ssl
+
+    import uvicorn
+
+    settings = get_settings()
+    uvicorn.run(
+        "banknoteai.api.main:app",
+        host=settings.api_host,
+        port=settings.api_port,
+        log_level=settings.log_level.lower(),
+        ssl_certfile=str(settings.tls_certfile) if settings.tls_certfile else None,
+        ssl_keyfile=str(settings.tls_keyfile) if settings.tls_keyfile else None,
+        ssl_ca_certs=str(settings.tls_ca_certs) if settings.tls_ca_certs else None,
+        ssl_cert_reqs=ssl.CERT_REQUIRED if settings.require_mtls else ssl.CERT_NONE,
+    )
