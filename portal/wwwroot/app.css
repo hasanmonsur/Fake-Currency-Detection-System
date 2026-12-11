@@ -14,6 +14,7 @@
 .row-selected{background:#eef5ea}
 .filter-row{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
 .filter-row select{max-width:300px}
+.danger-btn{border-color:#e4b7ad;color:#953d2d;background:#fff0ed}
 .mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
 .mono-box{font-family:ui-monospace,Consolas,monospace;font-size:12px;min-height:220px}
 .check-row{display:inline-flex;gap:6px;align-items:center;margin:6px 16px 6px 0;font-weight:400}

@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ...domain.audit import GENESIS_HASH, compute_event_hash
@@ -210,6 +210,11 @@ class DecisionRepository:
             )
             .order_by(DecisionRecord.created_at.desc())
         )
+
+    def delete_all(self) -> int:
+        result = self.session.execute(delete(DecisionRecord))
+        self.session.flush()
+        return int(result.rowcount or 0)
 
     def counts_by_result(self, since: datetime | None = None) -> dict[str, int]:
         query = select(DecisionRecord.result, func.count(DecisionRecord.id)).group_by(
@@ -498,6 +503,13 @@ class OutboxRepository:
             or 0
         )
 
+    def delete_by_aggregate(self, aggregate_type: str) -> int:
+        result = self.session.execute(
+            delete(OutboxMessage).where(OutboxMessage.aggregate_type == aggregate_type)
+        )
+        self.session.flush()
+        return int(result.rowcount or 0)
+
     def get(self, message_id: str) -> OutboxMessage | None:
         return self.session.get(OutboxMessage, message_id)
 
@@ -538,6 +550,11 @@ class LearningSampleRepository:
         if profile_key:
             query = query.where(LearningSample.profile_key == profile_key)
         return self.session.scalars(query.limit(limit)).all()
+
+    def delete_all(self) -> int:
+        result = self.session.execute(delete(LearningSample))
+        self.session.flush()
+        return int(result.rowcount or 0)
 
 
 __all__ = [

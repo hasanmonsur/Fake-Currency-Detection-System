@@ -53,6 +53,8 @@ class PreprocessedImage:
     original_size: tuple[int, int]
     canonical_size: tuple[int, int]
     quality: QualityReport
+    localized: bool = False
+    localization_fraction: float = 0.0
 
 
 class ImagePreprocessor:
@@ -62,9 +64,13 @@ class ImagePreprocessor:
         *,
         blur_ksize: int = 5,
         quality_thresholds: Mapping[str, float] | None = None,
+        localize: bool = True,
+        white_balance: bool = True,
     ) -> None:
         self.canonical_size = canonical_size
         self.blur_ksize = blur_ksize if blur_ksize % 2 == 1 else blur_ksize + 1
+        self.localize = localize
+        self.white_balance_enabled = white_balance
         self.thresholds = {
             "min_width": MIN_WIDTH,
             "min_height": MIN_HEIGHT,
@@ -141,6 +147,76 @@ class ImagePreprocessor:
         return QualityReport(ok=not reasons, score=score, reasons=reasons, metrics=metrics)
 
     # ------------------------------------------------------------------
+    def _localize_note(self, image: np.ndarray) -> tuple[np.ndarray, bool, float]:
+        """Crop to the note's quadrilateral boundary, removing surrounding background.
+
+        Finds the largest plausible 4-point contour (≥25% of frame area) and
+        perspective-warps it to a rectangle (deskews in the process). Falls
+        back to the original image when no convincing quad exists — callers
+        must never depend on localization succeeding.
+        """
+        height, width = image.shape[:2]
+        frame_area = float(height * width)
+        if frame_area == 0:
+            return image, False, 0.0
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        edges = cv2.Canny(blurred, 50, 150)
+        edges = cv2.dilate(edges, np.ones((5, 5), np.uint8), iterations=2)
+        contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        best_quad = None
+        best_fraction = 0.0
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:5]:
+            area = float(cv2.contourArea(contour))
+            fraction = area / frame_area
+            if fraction < 0.25:
+                continue
+            perimeter = cv2.arcLength(contour, True)
+            quad = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
+            if len(quad) != 4:
+                continue
+            if fraction > best_fraction:
+                best_fraction = fraction
+                best_quad = quad.reshape(4, 2).astype(np.float32)
+        if best_quad is None:
+            return image, False, 0.0
+
+        points = best_quad
+        sums = points.sum(axis=1)
+        diffs = np.diff(points, axis=1).ravel()
+        ordered = np.array(
+            [
+                points[np.argmin(sums)],
+                points[np.argmin(diffs)],
+                points[np.argmax(sums)],
+                points[np.argmax(diffs)],
+            ],
+            dtype=np.float32,
+        )
+        (tl, tr, br, bl) = ordered
+        warp_w = int(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
+        warp_h = int(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
+        if warp_w < 50 or warp_h < 50:
+            return image, False, best_fraction
+        destination = np.array(
+            [[0, 0], [warp_w - 1, 0], [warp_w - 1, warp_h - 1], [0, warp_h - 1]],
+            dtype=np.float32,
+        )
+        matrix = cv2.getPerspectiveTransform(ordered, destination)
+        warped = cv2.warpPerspective(image, matrix, (warp_w, warp_h))
+        return warped, True, best_fraction
+
+    @staticmethod
+    def _white_balance(bgr: np.ndarray) -> np.ndarray:
+        """Gray-world white balance with clamped gains (mild, preserves print structure)."""
+        means = bgr.reshape(-1, 3).mean(axis=0)
+        gray_mean = float(means.mean())
+        if gray_mean <= 0:
+            return bgr
+        scale = np.clip(gray_mean / np.maximum(means, 1e-6), 0.5, 2.0).astype(np.float32)
+        return np.clip(bgr.astype(np.float32) * scale, 0, 255).astype(np.uint8)
+
+    # ------------------------------------------------------------------
     def process(
         self, image: np.ndarray, *, canonical_size: tuple[int, int] | None = None
     ) -> PreprocessedImage:
@@ -148,14 +224,26 @@ class ImagePreprocessor:
             raise ImageDecodeError("empty image")
         target = canonical_size or self.canonical_size
         original_size = (image.shape[1], image.shape[0])
-        resized = cv2.resize(image, target, interpolation=cv2.INTER_AREA)
-        blurred = cv2.GaussianBlur(resized, (self.blur_ksize, self.blur_ksize), 0)
+
+        localized_image = image
+        found, fraction = False, 0.0
+        if self.localize:
+            localized_image, found, fraction = self._localize_note(image)
+
+        resized = cv2.resize(localized_image, target, interpolation=cv2.INTER_AREA)
+        balanced = self._white_balance(resized) if self.white_balance_enabled else resized
+        blurred = cv2.GaussianBlur(balanced, (self.blur_ksize, self.blur_ksize), 0)
         gray = cv2.cvtColor(blurred, cv2.COLOR_BGR2GRAY)
+        quality = self.assess_quality(image)
+        quality.metrics["localized"] = 1.0 if found else 0.0
+        quality.metrics["localization_fraction"] = round(float(fraction), 4)
         return PreprocessedImage(
-            bgr=resized,
+            bgr=balanced,
             blurred=blurred,
             gray=gray,
             original_size=original_size,
             canonical_size=target,
-            quality=self.assess_quality(image),
+            quality=quality,
+            localized=found,
+            localization_fraction=float(fraction),
         )

@@ -208,3 +208,19 @@ def test_system_jobs_endpoint_lists_and_runs_jobs(tmp_path):
         assert ran.status_code == 200, ran.text
         assert ran.json()["last_result"]["checked"] == 0
         assert client.post("/api/v1/system/jobs/nope/run").status_code == 404
+
+
+def test_reset_analysis_data_clears_and_allows_retake(ingest_setup):
+    from banknoteai.application.auto_ingest import reset_analysis_data
+
+    service, factory = ingest_setup
+    assert service.scan_once()["processed"] == 2
+    with service.uow_factory() as uow:
+        admin = uow.users.by_username("admin")
+        uow.commit()
+    result = reset_analysis_data(service.uow_factory, admin)
+    assert result["decisions_deleted"] == 2
+    with service.uow_factory() as uow:
+        assert uow.decisions.list(limit=10) == []
+    # Retake: the same watch folder is processed again from scratch.
+    assert service.scan_once()["processed"] == 2

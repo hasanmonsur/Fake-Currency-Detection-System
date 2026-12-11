@@ -4,8 +4,8 @@
 
 @if (Record is not null)
 {
-    <div class="details-actions"><button class="quiet" @onclick="Print">@Lb("Print report")</button></div>
-    @if (!string.IsNullOrEmpty(ImageUrl)) { <img class="decision-image" src="@ImageUrl" alt="Analyzed banknote" /> }
+    <div class="details-actions">@if (!string.IsNullOrEmpty(ImageUrl)) { <button class="quiet" @onclick="() => showModal = true">@Lb("View photo")</button> }<button class="quiet" @onclick="Print">@Lb("Print report")</button></div>
+    @if (!string.IsNullOrEmpty(ImageUrl)) { <img class="decision-image" src="@ImageUrl" alt="Analyzed banknote" title="@Lb("Click to enlarge")" @onclick="() => showModal = true" /> }
     <div class="verdict @Verdict(Record["result"]?.ToString()).Css" role="status">
         <span class="verdict-mark" aria-hidden="true">@Verdict(Record["result"]?.ToString()).Mark</span>
         <span><strong>@Verdict(Record["result"]?.ToString()).Label</strong><small>@Verdict(Record["result"]?.ToString()).Explanation</small></span>
@@ -23,16 +23,30 @@
         </tbody></table></div> }
     @if (Record["quality"] is JsonObject quality && quality.Count > 0)
     { <div class="panel table-wrap"><h2>@Lb("Capture quality")</h2><KeyValueTable Data="quality" /></div> }
+    @if (showModal && !string.IsNullOrEmpty(ImageUrl))
+    {
+        <div class="modal-overlay" @onclick="() => showModal = false">
+            <div class="modal-card" @onclick:stopPropagation="true">
+                <div class="modal-head"><strong>@Lb("Note photo")</strong><button class="quiet" @onclick="() => showModal = false">@Lb("Close")</button></div>
+                <img class="modal-img" src="@ImageUrl" alt="Analyzed banknote enlarged" />
+            </div>
+        </div>
+    }
 }
 
 @code {
     [Parameter] public JsonNode? Record { get; set; }
     [Parameter] public string Lang { get; set; } = "en";
     [Parameter] public string? ImageUrl { get; set; }
+    bool showModal;
     string Lb(string key) => Lang == "bn" && Bn.TryGetValue(key, out var value) ? value : key;
     static readonly Dictionary<string, string> Bn = new()
     {
         ["Print report"] = "রিপোর্ট ছাপুন",
+        ["View photo"] = "ছবি দেখুন",
+        ["Note photo"] = "নোটের ছবি",
+        ["Close"] = "বন্ধ করুন",
+        ["Click to enlarge"] = "বড় করে দেখতে ক্লিক করুন",
         ["Decision details"] = "সিদ্ধান্ত বিবরণ",
         ["Decision reasons"] = "সিদ্ধান্তের কারণ",
         ["Verification evidence"] = "যাচাই প্রমাণ",

@@ -45,6 +45,12 @@ window.bankNoteCamera = {
   },
 };
 
+window.bankNoteUi = {
+  confirm(message) {
+    return confirm(message);
+  },
+};
+
 window.bankNoteFiles = {
   async fetchBase64(url) {
     const res = await fetch(url);

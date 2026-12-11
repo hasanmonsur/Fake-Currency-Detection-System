@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -61,6 +62,10 @@ class CronJob:
 class CronScheduler:
     def __init__(self, jobs: list[CronJob] | None = None) -> None:
         self.jobs: dict[str, CronJob] = {job.name: job for job in (jobs or [])}
+        # Serialize job execution: manual run-now must never overlap a
+        # scheduled run of the same (or another) job — dedupe races in the
+        # ingest scan produced duplicate decisions before this lock existed.
+        self._lock = threading.Lock()
 
     def register(self, job: CronJob) -> None:
         self.jobs[job.name] = job
@@ -69,13 +74,14 @@ class CronScheduler:
         return [self.jobs[name].status() for name in sorted(self.jobs)]
 
     def _execute(self, job: CronJob, now: datetime) -> None:
-        try:
-            result = job.action()
-            job.record(result if isinstance(result, dict) else {"result": result}, None, now)
-            logger.info("cron job %s -> %s", job.name, job.last_result)
-        except Exception as exc:  # noqa: BLE001 - a failed job must surface, not kill the loop
-            job.record(None, f"{type(exc).__name__}: {exc}", now)
-            logger.exception("cron job %s failed", job.name)
+        with self._lock:
+            try:
+                result = job.action()
+                job.record(result if isinstance(result, dict) else {"result": result}, None, now)
+                logger.info("cron job %s -> %s", job.name, job.last_result)
+            except Exception as exc:  # noqa: BLE001 - a failed job must surface, not kill the loop
+                job.record(None, f"{type(exc).__name__}: {exc}", now)
+                logger.exception("cron job %s failed", job.name)
 
     def run_due(self, now: datetime | None = None) -> list[str]:
         """Execute every due job once (synchronous; call from a worker thread)."""

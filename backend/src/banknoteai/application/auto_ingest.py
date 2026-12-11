@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -199,6 +200,38 @@ class AutoIngestService:
                 await asyncio.wait_for(stop_event.wait(), timeout=self.interval_seconds)
             except TimeoutError:
                 pass
+
+
+def reset_analysis_data(uow_factory: UowFactory, actor: Any) -> dict[str, Any]:
+    """Clear ALL analysis data (decisions, teaching samples, decision outbox).
+
+    Audit events are deliberately retained (the hash chain is the point);
+    a `analysis.reset` event records the counts. Evidence blobs stay in the
+    content-addressed store, so re-ingesting the same images reuses them.
+    """
+    with uow_factory() as uow:
+        decisions_deleted = uow.decisions.delete_all()
+        learning_deleted = uow.learning.delete_all()
+        outbox_deleted = uow.outbox.delete_by_aggregate("decision")
+        uow.audit.append(
+            actor=actor.username,
+            actor_role=actor.role,
+            action="analysis.reset",
+            resource_type="analysis_data",
+            resource_id=None,
+            payload={
+                "decisions_deleted": decisions_deleted,
+                "learning_samples_deleted": learning_deleted,
+                "outbox_messages_deleted": outbox_deleted,
+            },
+        )
+        uow.commit()
+    return {
+        "decisions_deleted": decisions_deleted,
+        "learning_samples_deleted": learning_deleted,
+        "outbox_messages_deleted": outbox_deleted,
+        "reset_at": datetime.now(UTC).isoformat(),
+    }
 
 
 class OcrBackfillService:

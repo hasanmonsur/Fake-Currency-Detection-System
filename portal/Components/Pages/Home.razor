@@ -171,6 +171,7 @@ else
             <div><label>@L("Auto-refresh")</label><br />
             <label class="check-row"><input type="checkbox" checked="@autoRefresh" @onchange="ToggleAutoRefresh" /> @L("Every 15 seconds")</label></div>
             <div><label>&nbsp;</label><br /><button disabled="@busy" @onclick="Refresh">@L("Refresh")</button></div>
+            @if (Api.Can("user:manage")) { <div><label>@L("Reset")</label><br /><button class="danger-btn" disabled="@busy" @onclick="ResetAnalysis">@L("Clear all analysis data & retake")</button></div> }
         </div>
         <p class="hint">@L("Total"): @Rows.Count()
         @foreach (var result in new[] { "PASS", "SUSPECT", "REVIEW", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
@@ -511,6 +512,9 @@ else
         ["Auto-refresh"] = "স্বয়ংক্রিয় রিফ্রেশ",
         ["Every 15 seconds"] = "প্রতি 15 সেকেন্ডে",
         ["Total"] = "মোট",
+        ["Reset"] = "রিসেট",
+        ["Clear all analysis data & retake"] = "সব বিশ্লেষণ ডেটা মুছে আবার নিন",
+        ["Clear ALL analysis decisions and teaching samples, then re-analyze the watch folder? This cannot be undone. Audit history is kept."] = "সব বিশ্লেষণ সিদ্ধান্ত ও শিক্ষণ নমুনা মুছে ওয়াচ ফোল্ডার আবার বিশ্লেষণ করবেন? এটি পূর্বাবস্থায় ফেরানো যাবে না। অডিট ইতিহাস সংরক্ষিত থাকবে।",
         ["VALID"] = "বৈধ",
         ["INVALID · SUSPECT"] = "অবৈধ · সন্দেহজনক",
         ["NEEDS REVIEW"] = "পর্যালোচনা আবশ্যক",
@@ -1084,6 +1088,15 @@ else
     async Task RunJobNow(JsonNode job) => await Run(async () => {
         await Api.Post($"api/v1/system/jobs/{Text(job["name"])}/run", new { });
         notice = $"Job {job["name"]} executed.";
+        await Load();
+    });
+    async Task ResetAnalysis() => await Run(async () => {
+        var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", L("Clear ALL analysis decisions and teaching samples, then re-analyze the watch folder? This cannot be undone. Audit history is kept."));
+        if (!confirmed) return;
+        var result = await Api.Post("api/v1/system/reset-analysis", new { confirm = "RESET" });
+        notice = $"Analysis data cleared ({result["decisions_deleted"]} decisions, {result["learning_samples_deleted"]} samples). Re-running folder ingest…";
+        try { await Api.Post("api/v1/system/jobs/folder-ingest/run", new { }); } catch { }
+        selected = null; replay = null; decisionImageUrl = null;
         await Load();
     });
     async Task FlushSync() => await Run(async () => {
