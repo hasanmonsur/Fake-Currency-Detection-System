@@ -68,6 +68,7 @@ class DecisionResponse(BaseModel):
     reasons: list[dict[str, Any]]
     evidence: list[dict[str, Any]]
     quality: dict[str, Any]
+    routing: dict[str, Any] = {}
     evidence_refs: list[str]
     image_sha256: str | None
     created_at: datetime

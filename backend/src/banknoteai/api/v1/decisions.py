@@ -250,6 +250,7 @@ def _to_response(record: Any, actor=None) -> DecisionResponse:
         else [{"code": r.get("code")} for r in (record.reasons or [])],
         evidence=(record.evidence or []) if detailed else [],
         quality=record.quality or {},
+        routing=((record.context or {}).get("routing") or {}) if detailed else {},
         evidence_refs=(record.evidence_refs or []) if detailed else [],
         image_sha256=record.image_sha256,
         created_at=record.created_at,

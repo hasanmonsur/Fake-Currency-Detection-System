@@ -17,7 +17,9 @@ No manual clicking per note.
    then the configured `BNAI_AUTO_PROFILE_KEY` fallback. Tied/absent signals
    and OCR failures fall back — routing never guesses between currencies and
    never uses filenames. The scan summary reports per-profile counts and
-   routing bases (`exact` / `currency` / `fallback`).
+   routing bases (`exact` / `currency` / `fallback`); each decision also
+   stores the detected currency/denomination, basis and signals in its
+   context, shown as “Profile routing (OCR)” in the details view.
 3. **Dedupe** — SHA-256 per file; if a decision already exists for
    (image_sha256, routed profile), the file is skipped. Restarts are safe.
 4. **Analyze** — each new image goes through the exact production path

@@ -174,6 +174,43 @@ def test_legacy_decision_without_context_is_not_replayable(client):
     assert body["matches"] is None
 
 
+def test_decision_response_exposes_routing_context(client):
+    bootstrap(client)
+    client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+    admin_id = client.get("/api/v1/auth/me").json()["id"]
+    factory = client.app.state.session_factory
+    routing = {
+        "profile_key": "BDT:500:2023",
+        "detected_currency": "BDT",
+        "detected_denomination": 500,
+        "basis": "exact",
+        "confidence": 1.0,
+        "signals": ["word:টাকা", "denomination:500"],
+    }
+    with factory() as session:
+        from banknoteai.infrastructure.db.models import DecisionRecord
+
+        record = DecisionRecord(
+            operator_id=admin_id,
+            profile_key="BDT:500:2023",
+            profile_version="0.1.0",
+            result="REVIEW",
+            evidence_score=0.5,
+            policy_version="bdt-500-2023/0.1.0",
+            reasons=[{"code": "MANDATORY_EVIDENCE_MISSING"}],
+            evidence=[],
+            quality={},
+            context={"routing": routing},
+            evidence_refs=[],
+        )
+        session.add(record)
+        session.flush()
+        decision_id = record.id
+        session.commit()
+    body = client.get(f"/api/v1/decisions/{decision_id}").json()
+    assert body["routing"] == routing
+
+
 def test_dead_letter_listing_and_requeue(client):
     bootstrap(client)
     client.headers["Authorization"] = "Bearer " + login(client)["access_token"]

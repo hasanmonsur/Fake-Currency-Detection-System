@@ -282,6 +282,12 @@ def test_scan_once_routes_images_to_best_profile_by_detected_currency(ingest_set
         assert len(rows) == 2
         assert {row.profile_key for row in rows} == {"BDT:500:2023"}
         assert all(row.result != "PASS" for row in rows)  # routing never bypasses evidence
+        for row in rows:  # detected currency/denomination persisted for transparency
+            routing = (row.context or {}).get("routing") or {}
+            assert routing.get("detected_currency") == "BDT"
+            assert routing.get("detected_denomination") == 500
+            assert routing.get("basis") == "exact"
+            assert routing.get("profile_key") == "BDT:500:2023"
 
 
 def test_scan_once_routing_ocr_failure_uses_fallback_profile(ingest_setup):

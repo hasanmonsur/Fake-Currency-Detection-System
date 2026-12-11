@@ -283,6 +283,10 @@ class DecisionContext:
     acquisition_complete: bool = True
     missing_channels: tuple[CaptureChannel, ...] = ()
     authentication_authorized: bool = True
+    # OCR profile-routing evidence for auto-ingested notes (detected
+    # currency/denomination + basis); empty for manual analyses. Replay and
+    # the decision engine ignore it — it exists for operator transparency.
+    routing: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """JSON snapshot persisted with every decision for exact replay."""
@@ -297,6 +301,7 @@ class DecisionContext:
             "acquisition_complete": self.acquisition_complete,
             "missing_channels": [str(c) for c in self.missing_channels],
             "authentication_authorized": self.authentication_authorized,
+            "routing": dict(self.routing),
         }
 
     @classmethod
@@ -319,6 +324,7 @@ class DecisionContext:
                 CaptureChannel(str(c)) for c in data.get("missing_channels", ())
             ),
             authentication_authorized=bool(data.get("authentication_authorized", True)),
+            routing=dict(data.get("routing") or {}),
         )
 
 

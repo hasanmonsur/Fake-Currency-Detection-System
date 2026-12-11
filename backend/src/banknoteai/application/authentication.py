@@ -189,6 +189,7 @@ class AuthenticationService:
         content_type: str,
         actor: Any,
         device_id: str | None = None,
+        routing_info: dict[str, Any] | None = None,
     ) -> tuple[DecisionRecord, Decision]:
         if not image_bytes or len(image_bytes) > self.max_upload_bytes:
             raise PolicyViolation("image size outside permitted range")
@@ -228,6 +229,7 @@ class AuthenticationService:
                 missing_channels=tuple(
                     c for c in profile.required_channels if c != CaptureChannel.RGB_FRONT
                 ),
+                routing=dict(routing_info or {}),
             )
             decision = self.engine.evaluate(
                 DecisionRequest(
@@ -246,6 +248,7 @@ class AuthenticationService:
                 device_status=DeviceStatus.OFFLINE,
                 currency_supported=False,
                 unsupported_reason=f"currency profile {profile_key} is not in the approved registry",
+                routing=dict(routing_info or {}),
             )
             decision = self._unsupported_decision(profile_key, quality)
 

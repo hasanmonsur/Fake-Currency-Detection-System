@@ -23,6 +23,8 @@
         </tbody></table></div> }
     @if (Record["quality"] is JsonObject quality && quality.Count > 0)
     { <div class="panel table-wrap"><h2>@Lb("Capture quality")</h2><KeyValueTable Data="quality" /></div> }
+    @if (Record["routing"] is JsonObject routing && routing.Count > 0)
+    { <div class="panel table-wrap"><h2>@Lb("Profile routing (OCR)")</h2><KeyValueTable Data="routing" /></div> }
     @if (showModal && !string.IsNullOrEmpty(ImageUrl))
     {
         <div class="modal-overlay" @onclick="() => showModal = false">
@@ -51,6 +53,7 @@
         ["Decision reasons"] = "সিদ্ধান্তের কারণ",
         ["Verification evidence"] = "যাচাই প্রমাণ",
         ["Capture quality"] = "ক্যাপচার মান",
+        ["Profile routing (OCR)"] = "প্রোফাইল রাউটিং (OCR)",
         ["Status"] = "স্ট্যাটাস",
         ["Score"] = "স্কোর",
         ["Confidence"] = "আস্থা",

@@ -6,9 +6,9 @@ Evidence rules (fail-closed, OCR suggestions only — never filenames):
   itself (Bengali + Latin word signals, digit tokens next to a currency
   word, and the OCR engine's denomination suggestions);
 * only *enabled* registered profiles can be selected;
-* selection order is exact currency+denomination match, then same-currency
-  profile (configured default if it belongs to that currency, else the
-  lowest denomination), then the configured fallback profile;
+* selection order is exact currency+denomination match, then nearest
+  same-currency denomination (or the currency default when no
+  denomination was detected), then the configured fallback profile;
 * tied or absent signals fall back to the configured profile — the router
   never guesses between currencies;
 * routing only picks *which* profile evaluates the note. The full decision
@@ -18,6 +18,7 @@ Evidence rules (fail-closed, OCR suggestions only — never filenames):
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -51,15 +52,18 @@ _BENGALI_DENOMINATION_WORDS: dict[str, int] = {
     "দশ": 10,
     "বিশ": 20,
     "পঞ্চাশ": 50,
+    "পচাশ": 50,
     "একশত": 100,
     "এক শত": 100,
     "দুইশত": 200,
     "দুই শত": 200,
-    "পাঁচশত": 500,
-    "পাঁচ শত": 500,
+    # Keys are chandrabindu-free: OCR routinely drops ঁ (e.g. পাচশত for
+    # পাঁচশত), and detection strips it from the text before matching.
+    "পাচশত": 500,
+    "পাচ শত": 500,
     "এক হাজার": 1000,
     "দুই হাজার": 2000,
-    "পাঁচ হাজার": 5000,
+    "পাচ হাজার": 5000,
 }
 
 _ENGLISH_DENOMINATION_WORDS: dict[str, int] = {
@@ -96,22 +100,40 @@ class RoutingDecision:
     confidence: float
     signals: tuple[str, ...]
 
+    def to_dict(self) -> dict[str, Any]:
+        """Persisted into the decision context for operator transparency."""
+        return {
+            "profile_key": self.profile_key,
+            "detected_currency": self.detected_currency,
+            "detected_denomination": self.detected_denomination,
+            "basis": self.basis,
+            "confidence": self.confidence,
+            "signals": list(self.signals),
+        }
+
 
 def _word_pattern(words: Iterable[str]) -> re.Pattern[str]:
     alternation = "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
-    return re.compile(alternation)
+    return re.compile(rf"\b(?:{alternation})\b")
 
 
 _BENGALI_WORD_RE = _word_pattern(_BENGALI_DENOMINATION_WORDS)
 _ENGLISH_WORD_RE = _word_pattern(_ENGLISH_DENOMINATION_WORDS)
-_DIGIT_NEAR_CURRENCY_RE = re.compile(r"(\d{1,4})\s*(?:টাকা|taka|rupees|रुपये|रुपया)")
+# Adjacency evidence must be on the same printed line ([ \t]*, not \s*):
+# OCR joins lines with \n, and a junk token on the next line (e.g. "1800"
+# under "টাকা") must not vote — it previously tied the real denomination.
+_DIGIT_NEAR_CURRENCY_RE = re.compile(r"(\d{1,4})[ \t]*(?:টাকা|taka|rupees|रुपये|रुपया)")
+_CURRENCY_DIGIT_RE = re.compile(r"(?:টাকা|taka|rupees|रुपये|रुपया)[ \t]*(\d{1,4})")
+# Chandrabindu / joiners OCR drops or inserts inside Bengali conjuncts.
+_BN_STRIP = str.maketrans("", "", "\u0981\u200c\u200d")
+_PLAUSIBLE_ALL = frozenset(BDT_DENOMINATIONS) | frozenset(INR_DENOMINATIONS)
 
 
 def detect_currency_hints(ocr_result: dict[str, Any] | None) -> CurrencyHints:
     """Extract currency + denomination hints from an OCR result dict."""
     if not ocr_result:
         return CurrencyHints(None, None, 0.0, ())
-    text = normalize_digits(str(ocr_result.get("text") or "")).lower()
+    text = normalize_digits(str(ocr_result.get("text") or "")).lower().translate(_BN_STRIP)
 
     scores: dict[str, int] = {}
     signal_labels: list[str] = []
@@ -148,7 +170,19 @@ def detect_currency_hints(ocr_result: dict[str, Any] | None) -> CurrencyHints:
     for match in _ENGLISH_WORD_RE.finditer(text):
         votes[_ENGLISH_DENOMINATION_WORDS[match.group(0)]] += 1
     for match in _DIGIT_NEAR_CURRENCY_RE.finditer(text):
-        votes[int(match.group(1))] += 2
+        value = int(match.group(1))
+        if value in _PLAUSIBLE_ALL:
+            votes[value] += 2
+    for match in _CURRENCY_DIGIT_RE.finditer(text):
+        value = int(match.group(1))
+        if value in _PLAUSIBLE_ALL:
+            votes[value] += 2
+    # Denomination numerals are printed repeatedly (corners + centre), so
+    # plausible digit tokens vote by frequency (capped) even without words.
+    token_counts = Counter(int(token) for token in re.findall(r"\d+", text))
+    for value, count in token_counts.items():
+        if value in _PLAUSIBLE_ALL:
+            votes[value] += min(count, 3)
     for suggestion in ocr_result.get("denominations") or []:
         if not isinstance(suggestion, dict):
             continue
@@ -218,9 +252,21 @@ def route_profile(
                 signals=hints.signals,
             )
     if same_currency:
-        chosen = next((p for p in same_currency if str(p.key) == default_key), None) or min(
-            same_currency, key=lambda p: (int(p.denomination), str(p.key))
-        )
+        if hints.denomination is not None:
+            # Detected denomination has no exact profile: use the nearest
+            # denomination in this currency instead of an arbitrary default.
+            chosen = min(
+                same_currency,
+                key=lambda p: (
+                    abs(math.log(hints.denomination / int(p.denomination))),
+                    int(p.denomination),
+                    str(p.key),
+                ),
+            )
+        else:
+            chosen = next((p for p in same_currency if str(p.key) == default_key), None) or min(
+                same_currency, key=lambda p: (int(p.denomination), str(p.key))
+            )
         return RoutingDecision(
             profile_key=str(chosen.key),
             detected_currency=hints.currency,

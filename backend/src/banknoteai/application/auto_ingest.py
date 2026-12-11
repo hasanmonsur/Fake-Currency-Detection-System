@@ -225,6 +225,7 @@ class AutoIngestService:
                     content_type=CONTENT_TYPES[path.suffix.lower()],
                     actor=operator,
                     device_id=device.id,
+                    routing_info=route.to_dict(),
                 )
                 summary["processed"] += 1
                 summary["profiles"][profile_key] = summary["profiles"].get(profile_key, 0) + 1

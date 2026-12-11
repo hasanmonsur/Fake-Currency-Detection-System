@@ -150,6 +150,62 @@ def test_bangladesh_word_in_bengali_is_bdt_evidence():
     assert decision.basis == "currency"
 
 
+def test_chandrabindu_dropped_ocr_spelling_still_detects_500():
+    # Regression (500-taka fixture): EasyOCR reads পাচশত (ঁ dropped) for পাঁচশত.
+    decision = route("পাচশত টাকা")
+    assert decision.detected_denomination == 500
+    assert decision.profile_key == "BDT:500:2023"
+    assert decision.basis == "exact"
+
+
+def test_english_denomination_word_needs_word_boundary():
+    # "often" contains the substring "ten" but must not vote for 10.
+    decision = route("taka often")
+    assert decision.detected_currency == "BDT"
+    assert decision.detected_denomination is None
+    assert decision.basis == "currency"
+
+
+def test_repeated_numeral_tokens_detect_denomination():
+    decision = route("500 500 টাকা")
+    assert decision.detected_denomination == 500
+    assert decision.profile_key == "BDT:500:2023"
+
+
+def test_currency_word_before_numeral_detects_denomination():
+    decision = route("টাকা 500")
+    assert decision.detected_denomination == 500
+    assert decision.profile_key == "BDT:500:2023"
+    assert decision.basis == "exact"
+
+
+def test_junk_token_on_next_line_does_not_block_denomination():
+    # Regression (500-taka fixture): OCR text is "পাচশত টাকা\n1800\n...";
+    # the next-line junk token 1800 must not tie-block the real 500 word vote.
+    decision = route("পাচশত টাকা\n1800\n71359147")
+    assert decision.detected_denomination == 500
+    assert decision.profile_key == "BDT:500:2023"
+    assert decision.basis == "exact"
+
+
+def test_nearest_denomination_profile_when_no_exact_match():
+    # 200 taka detected; no BDT:200 profile exists. Nearest is BDT:100
+    # (log distance), not the configured BDT:500 default.
+    decision = route("দুইশত টাকা", default="BDT:500:2023")
+    assert decision.detected_denomination == 200
+    assert decision.basis == "currency"
+    assert decision.profile_key == "BDT:100:2023"
+
+
+def test_decision_context_routing_round_trip():
+    from banknoteai.domain.models import DecisionContext
+
+    ctx = DecisionContext(routing={"detected_denomination": 500, "basis": "exact"})
+    restored = DecisionContext.from_dict(ctx.to_dict())
+    assert restored.routing == {"detected_denomination": 500, "basis": "exact"}
+    assert DecisionContext.from_dict({}).routing == {}  # legacy rows replay fine
+
+
 def test_seed_profiles_inserts_only_missing(tmp_path):
     from sqlalchemy import delete
 
