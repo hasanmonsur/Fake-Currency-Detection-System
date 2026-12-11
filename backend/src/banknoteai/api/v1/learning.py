@@ -29,6 +29,15 @@ class OcrLine(BaseModel):
     confidence: float
     box: list[list[float]]
     engine: str = ""
+    agreement: int = 1
+    cluster_size: int = 1
+    variants: list[str] = []
+
+
+class DenominationSuggestion(BaseModel):
+    raw: str
+    suggested: int
+    exact: bool
 
 
 class OcrResponse(BaseModel):
@@ -36,6 +45,7 @@ class OcrResponse(BaseModel):
     lines: list[OcrLine]
     engine: str
     serial_candidates: list[str]
+    denominations: list[DenominationSuggestion] = []
 
 
 class LearningExportRequest(BaseModel):

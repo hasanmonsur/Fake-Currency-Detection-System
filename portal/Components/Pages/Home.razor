@@ -113,8 +113,13 @@ else
                 <p class="hint">@L("Serial candidates — click to use:")</p>
                 <p>@foreach (var cand in candidates) { <button class="quiet mono" @onclick="() => SetSerial(cand)">@cand</button> }</p>
             }
+            @if (ocrResult["denominations"] is JsonArray denoms && denoms.Count > 0)
+            {
+                <p class="hint">@L("Denomination suggestions (raw text is never rewritten):")</p>
+                <p>@foreach (var d in denoms) { <button class="quiet mono" @onclick="() => SetDenomination(d)">@Text(d?["raw"]) → @Text(d?["suggested"])</button> }</p>
+            }
             <div class="table-wrap"><table><thead><tr><th scope="col">@L("Line")</th><th scope="col">@L("Confidence")</th><th scope="col">@L("Engine")</th></tr></thead><tbody>
-            @foreach (var line in ocrResult["lines"]?.AsArray().OfType<JsonNode>() ?? []) { <tr><td>@line["text"]</td><td>@Percent(line["confidence"])</td><td><span class="mono">@line["engine"]</span></td></tr> }
+            @foreach (var line in ocrResult["lines"]?.AsArray().OfType<JsonNode>() ?? []) { <tr><td>@line["text"]</td><td>@Percent(line["confidence"])</td><td><span class="mono">@line["engine"]@(AgreementSuffix(line))</span></td></tr> }
             </tbody></table>@if (ocrResult["lines"]?.AsArray().Count == 0) { <p class="empty">No text detected. Try a sharper, well-lit scan.</p> }</div>
         }
         </div>
@@ -122,6 +127,7 @@ else
         <label for="learn-authenticity">@L("Authenticity (your judgement)")</label>
         <select id="learn-authenticity" @bind="teachAuthenticity"><option value="genuine">@L("Genuine")</option><option value="counterfeit">@L("Counterfeit")</option><option value="unknown">@L("Unknown")</option></select>
         <label for="learn-side">@L("Side")</label><select id="learn-side" @bind="teachSide"><option value="front">@L("Front")</option><option value="back">@L("Back")</option></select>
+        <label for="learn-denomination">@L("Denomination")</label><input id="learn-denomination" @bind="teachDenomination" @bind:event="oninput" placeholder="e.g. 500" />
         <label for="learn-note-id">@L("Physical note ID (blank = new note)")</label><input id="learn-note-id" @bind="teachNoteId" @bind:event="oninput" placeholder="e.g. BD-100-0001" />
         <label for="learn-serial">@L("Serial number")</label><input id="learn-serial" class="mono" @bind="teachSerial" @bind:event="oninput" />
         <label for="learn-note">@L("Teacher note")</label><textarea id="learn-note" @bind="teachNote" @bind:event="oninput" placeholder="How was authenticity judged? (reference, device, expert)"></textarea>
@@ -440,6 +446,8 @@ else
         ["Last error"] = "সর্বশেষ ত্রুটি",
         ["Requeue"] = "আবার সারিতে দিন",
         ["Engine"] = "ইঞ্জিন",
+        ["Denomination suggestions (raw text is never rewritten):"] = "মূল্যমান পরামর্শ (মূল টেক্সট পরিবর্তন করা হয় না):",
+        ["Denomination"] = "মূল্যমান",
         ["Learn"] = "শিখুন",
         ["Teach the model"] = "মডেলকে শেখান",
         ["Note image"] = "নোটের ছবি",
@@ -484,7 +492,7 @@ else
     byte[]? learnBytes;
     string? learnPreviewUrl;
     JsonNode? ocrResult, exportResult;
-    string teachProfile = "", teachAuthenticity = "unknown", teachSide = "front", teachNoteId = "", teachSerial = "", teachNote = "";
+    string teachProfile = "", teachAuthenticity = "unknown", teachSide = "front", teachNoteId = "", teachSerial = "", teachNote = "", teachDenomination = "";
     List<JsonNode> learningSamples = [];
     Dictionary<string, string> learnThumbs = [];
     string profileJson = "";
@@ -624,6 +632,12 @@ else
         notice = "Decision export downloaded (audited).";
     });
     void SetSerial(JsonNode? candidate) => teachSerial = candidate?.ToString() ?? "";
+    void SetDenomination(JsonNode? suggestion) => teachDenomination = suggestion?["suggested"]?.ToString() ?? "";
+    string AgreementSuffix(JsonNode? line)
+    {
+        var agreement = line?["agreement"]?.GetValue<int>() ?? 1;
+        return agreement > 1 ? $" ×{agreement}" : "";
+    }
     async Task LoadLearnSamples()
     {
         var list = await Api.Get("api/v1/learning/samples?limit=100");
@@ -695,18 +709,21 @@ else
             teachSerial = candidates[0]?.ToString() ?? "";
     });
     async Task SaveLearnSample() => await Run(async () => {
+        if (learnBytes is null && learnFile is null) return;
+        var noteToSave = teachDenomination.Trim().Length > 0
+            ? $"Denomination {teachDenomination.Trim()}. {teachNote}".Trim()
+            : teachNote;
         JsonNode saved;
         if (learnBytes is not null)
         {
             using var memory = new MemoryStream(learnBytes);
-            saved = await Api.CreateLearningSample(memory, "note.png", "image/png", teachProfile, teachAuthenticity, teachSide, teachNoteId, teachSerial, teachNote);
+            saved = await Api.CreateLearningSample(memory, "note.png", "image/png", teachProfile, teachAuthenticity, teachSide, teachNoteId, teachSerial, noteToSave);
         }
-        else if (learnFile is not null)
+        else
         {
-            await using var stream = learnFile.OpenReadStream(25 * 1024 * 1024);
-            saved = await Api.CreateLearningSample(stream, learnFile.Name, learnFile.ContentType, teachProfile, teachAuthenticity, teachSide, teachNoteId, teachSerial, teachNote);
+            await using var stream = learnFile!.OpenReadStream(25 * 1024 * 1024);
+            saved = await Api.CreateLearningSample(stream, learnFile.Name, learnFile.ContentType, teachProfile, teachAuthenticity, teachSide, teachNoteId, teachSerial, noteToSave);
         }
-        else return;
         notice = $"Teaching sample saved (label: {saved["authenticity"]}). Export it into a training dataset below when ready.";
         teachNote = "";
         await LoadLearnSamples();

@@ -6,10 +6,13 @@ import pytest
 from test_api import bootstrap, login
 
 from banknoteai.vision.ocr import (
+    _shared_digit_suffix,
+    consensus_merge,
     contains_bengali,
     extract_serial_candidates,
     merge_ocr_lines,
     normalize_digits,
+    suggest_denominations,
 )
 
 
@@ -56,6 +59,7 @@ def test_ocr_endpoint_returns_lines_structure(client):
     )
     assert isinstance(body["lines"], list)
     assert isinstance(body["serial_candidates"], list)
+    assert isinstance(body["denominations"], list)
     if "rapidocr" in body["engine"]:
         assert body["text"]  # rendered text should be read by the bundled OCR models
 
@@ -91,6 +95,73 @@ def test_contains_bengali_detection():
     assert contains_bengali("বাংলাদেশ ব্যাংক")
     assert contains_bengali("mixed ১০০ text")
     assert not contains_bengali("BANGLADESH BANK 100")
+
+
+def _box(x0, y0, x1, y1):
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def test_consensus_majority_fixes_digit_error():
+    lines = [
+        _line("5100", 0.6, _box(0, 0, 60, 20), "rapidocr"),
+        _line("500", 0.9, _box(1, 1, 59, 19), "rapidocr"),
+        _line("500", 0.8, _box(0, 0, 61, 21), "rapidocr"),
+    ]
+    merged = consensus_merge(lines)
+    assert len(merged) == 1
+    assert merged[0]["text"] == "500"
+    assert merged[0]["agreement"] == 2
+    assert merged[0]["cluster_size"] == 3
+
+
+def test_consensus_drops_singleton_junk():
+    lines = [
+        _line("G00", 0.2, _box(0, 0, 40, 15), "rapidocr"),
+        _line("AB123456", 0.95, _box(0, 30, 80, 50), "rapidocr"),
+        _line("AB123456", 0.9, _box(1, 31, 79, 49), "rapidocr"),
+    ]
+    merged = consensus_merge(lines)
+    assert [line["text"] for line in merged] == ["AB123456"]
+
+
+def test_consensus_bengali_read_wins_serial_cluster():
+    # Latin passes misread Bengali serial digits; the bn recognizer's Bengali
+    # reading of the same region must win the cluster despite fewer votes.
+    lines = [
+        _line("71359147", 0.9, _box(10, 100, 110, 120), "rapidocr"),
+        _line("71359147", 0.85, _box(11, 101, 109, 119), "rapidocr"),
+        _line("ঝ১৩৫৯১৪৭", 0.7, _box(10, 100, 110, 120), "easyocr"),
+    ]
+    merged = consensus_merge(lines)
+    assert len(merged) == 1
+    assert merged[0]["text"] == "ঝ১৩৫৯১৪৭"
+    assert merged[0]["engine"] == "easyocr"
+
+
+def test_denomination_suggestions_unique_snap_only():
+    suggestions = suggest_denominations("5100 taka 500 and 5010 notes")
+    by_raw = {s["raw"]: s for s in suggestions}
+    assert by_raw["500"] == {"raw": "500", "suggested": 500, "exact": True}
+    assert by_raw["5010"]["suggested"] == 500 and by_raw["5010"]["exact"] is False
+    assert "5100" not in by_raw  # ambiguous (500 and 100 both distance 1) -> no guess
+
+
+def test_serial_candidates_accept_bengali_prefix():
+    candidates = extract_serial_candidates("নোট ঝ১৩৫৯১৪৭ শেষ")
+    assert any(c.endswith("1359147") for c in candidates)
+
+
+def test_shared_digit_suffix_recovers_serial_core():
+    assert _shared_digit_suffix(["71359147", "??1359147", "??1359107"]) == "1359147"
+    assert _shared_digit_suffix(["71359147", "41359147"]) == "1359147"
+    assert _shared_digit_suffix(["71359147"]) is None
+    merged = consensus_merge(
+        [
+            _line("71359147", 0.9, _box(0, 0, 80, 20), "rapidocr"),
+            _line("??1359147", 0.89, _box(1, 1, 81, 21), "rapidocr"),
+        ]
+    )
+    assert merged[0]["variants"] == ["71359147", "??1359147"]
 
 
 def test_learning_sample_create_list_image_and_export(client):
