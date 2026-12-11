@@ -154,3 +154,12 @@ validation so the operating point separates wear from suspicious evidence.
 | Anomaly scores all ≈ same | too few genuine training notes for the feature dimension (Gaussians/coreset underdetermined) — collect more genuine notes or reduce feature dim |
 | Parity check fails | preprocessing mismatch between trainer and runtime — keep letterbox + normalization identical to manifest |
 | Activation rejected | signature/digest/expiry/profile binding failure — re-sign the exact canonical manifest bytes |
+
+## OCR setup (Bangla + English)
+
+The Learn page OCR (`POST /api/v1/ocr/read`, `vision/ocr.py`) merges two offline engines:
+
+- **RapidOCR** (bundled PP-OCR models) — Latin/digits primary engine; reads taka serials well even on small images.
+- **EasyOCR (`bn`+`en`, optional)** — adds Bengali-script lines RapidOCR cannot read. Install with `pip install easyocr` (plus `scikit-image`); models download once into `~/.EasyOCR` on first use, so pre-download them during image build for offline deployments. Lines merge only when they contain Bengali script (confidence ≥ 0.30, replacing overlapping Latin misreads) or high-confidence English (≥ 0.70, non-overlapping), so degraded images are not polluted.
+
+Bengali *digits* (০-৯) are normalized to ASCII for serial candidates in both engines. Accuracy on real notes must be validated on qualified high-resolution scans (Phase 3): the bundled 236×145 web fixtures are below readable resolution for Bengali glyphs, which is why the demo sample yields Latin/digit lines only. A Tesseract `ben+eng` adapter remains a documented alternative where the system binary and traineddata are provisioned.

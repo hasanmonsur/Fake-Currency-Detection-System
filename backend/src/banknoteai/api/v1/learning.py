@@ -28,6 +28,7 @@ class OcrLine(BaseModel):
     text: str
     confidence: float
     box: list[list[float]]
+    engine: str = ""
 
 
 class OcrResponse(BaseModel):

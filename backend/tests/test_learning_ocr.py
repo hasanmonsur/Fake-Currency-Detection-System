@@ -5,7 +5,12 @@ import numpy as np
 import pytest
 from test_api import bootstrap, login
 
-from banknoteai.vision.ocr import extract_serial_candidates, normalize_digits
+from banknoteai.vision.ocr import (
+    contains_bengali,
+    extract_serial_candidates,
+    merge_ocr_lines,
+    normalize_digits,
+)
 
 
 def test_serial_candidates_normalize_bengali_digits_and_dedupe():
@@ -44,11 +49,48 @@ def test_ocr_endpoint_returns_lines_structure(client):
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["engine"] in {"rapidocr", "unavailable"}
+    assert (
+        body["engine"] in {"rapidocr", "unavailable"}
+        or "rapidocr" in body["engine"]
+        or "easyocr" in body["engine"]
+    )
     assert isinstance(body["lines"], list)
     assert isinstance(body["serial_candidates"], list)
-    if body["engine"] == "rapidocr":
+    if "rapidocr" in body["engine"]:
         assert body["text"]  # rendered text should be read by the bundled OCR models
+
+
+def _line(text, confidence, box, engine="easyocr"):
+    return {"text": text, "confidence": confidence, "box": box, "engine": engine}
+
+
+def test_merge_bengali_line_replaces_overlapping_latin():
+    primary = [_line("5100", 0.63, [[0, 0], [50, 0], [50, 20], [0, 20]], "rapidocr")]
+    extra = [_line("বাংলাদেশ", 0.8, [[2, 2], [48, 2], [48, 18], [2, 18]])]
+    merged = merge_ocr_lines(primary, extra)
+    assert [line["text"] for line in merged] == ["বাংলাদেশ"]
+    assert merged[0]["engine"] == "easyocr"
+
+
+def test_merge_drops_low_confidence_and_duplicates():
+    primary = [_line("AB123456", 0.9, [[0, 0], [60, 0], [60, 20], [0, 20]], "rapidocr")]
+    extra = [
+        _line("বাংলা", 0.1, [[0, 30], [40, 30], [40, 48], [0, 48]]),  # low-conf Bengali dropped
+        _line(
+            "noise words", 0.4, [[0, 60], [60, 60], [60, 78], [0, 78]]
+        ),  # low-conf English dropped
+        _line("AB123456", 0.99, [[0, 0], [60, 0], [60, 20], [0, 20]]),  # duplicate text dropped
+        _line("clear english extra", 0.85, [[0, 90], [80, 90], [80, 108], [0, 108]]),  # kept
+    ]
+    merged = merge_ocr_lines(primary, extra)
+    texts = [line["text"] for line in merged]
+    assert texts == ["AB123456", "clear english extra"]
+
+
+def test_contains_bengali_detection():
+    assert contains_bengali("বাংলাদেশ ব্যাংক")
+    assert contains_bengali("mixed ১০০ text")
+    assert not contains_bengali("BANGLADESH BANK 100")
 
 
 def test_learning_sample_create_list_image_and_export(client):

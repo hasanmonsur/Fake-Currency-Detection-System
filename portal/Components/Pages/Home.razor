@@ -113,8 +113,8 @@ else
                 <p class="hint">@L("Serial candidates — click to use:")</p>
                 <p>@foreach (var cand in candidates) { <button class="quiet mono" @onclick="() => SetSerial(cand)">@cand</button> }</p>
             }
-            <div class="table-wrap"><table><thead><tr><th scope="col">@L("Line")</th><th scope="col">@L("Confidence")</th></tr></thead><tbody>
-            @foreach (var line in ocrResult["lines"]?.AsArray().OfType<JsonNode>() ?? []) { <tr><td>@line["text"]</td><td>@Percent(line["confidence"])</td></tr> }
+            <div class="table-wrap"><table><thead><tr><th scope="col">@L("Line")</th><th scope="col">@L("Confidence")</th><th scope="col">@L("Engine")</th></tr></thead><tbody>
+            @foreach (var line in ocrResult["lines"]?.AsArray().OfType<JsonNode>() ?? []) { <tr><td>@line["text"]</td><td>@Percent(line["confidence"])</td><td><span class="mono">@line["engine"]</span></td></tr> }
             </tbody></table>@if (ocrResult["lines"]?.AsArray().Count == 0) { <p class="empty">No text detected. Try a sharper, well-lit scan.</p> }</div>
         }
         </div>
@@ -439,6 +439,7 @@ else
         ["Attempts"] = "প্রচেষ্টা",
         ["Last error"] = "সর্বশেষ ত্রুটি",
         ["Requeue"] = "আবার সারিতে দিন",
+        ["Engine"] = "ইঞ্জিন",
         ["Learn"] = "শিখুন",
         ["Teach the model"] = "মডেলকে শেখান",
         ["Note image"] = "নোটের ছবি",
