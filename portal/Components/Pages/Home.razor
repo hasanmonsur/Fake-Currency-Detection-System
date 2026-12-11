@@ -5,8 +5,20 @@
 
 <PageTitle>BankNoteAI · Operations</PageTitle>
 <div class="workspace">
-<aside><a class="brand" href="/">B <span>BankNoteAI</span></a><p class="eyebrow">COUNTER OPERATIONS</p>
-@foreach (var item in Tabs) { <button class="nav @(tab == item ? "selected" : "")" @onclick="() => Switch(item)">@item</button> }
+<aside><a class="brand" href="/">B <span>BankNoteAI</span></a>
+@foreach (var group in NavGroups)
+{
+    @if (group.Heading.Length > 0) { <p class="nav-heading">@group.Heading</p> }
+    @foreach (var item in group.Items)
+    {
+        <button class="nav @(tab == item.Label ? "selected" : "")" @onclick="() => Switch(item.Label)">
+            <span class="nav-icon" aria-hidden="true">@((MarkupString)item.Icon)</span>
+            <span class="nav-label">@item.Label</span>
+            @if (item.Label == "Approvals" && pendingApprovals > 0) { <span class="nav-badge" title="@pendingApprovals pending approval(s)">@pendingApprovals</span> }
+            @if (item.Label == "Sync" && deadLetterCount > 0) { <span class="nav-badge nav-badge-warn" title="@deadLetterCount dead-lettered message(s)">@deadLetterCount</span> }
+        </button>
+    }
+}
 <div class="aside-bottom">● Development environment<p>Evidence-led decisions.<br />Human oversight.</p></div></aside>
 <main><header><span>Workspace / @tab</span><div>@(Api.Username ?? "Secure access") @if (Api.SignedIn) { <button class="quiet" @onclick="SignOut">Sign out</button> }</div></header>
 <section class="content"><p class="eyebrow">BANKNOTE AUTHENTICATION PLATFORM</p><h1>@(Api.SignedIn ? tab : "Welcome to your counter.")</h1>
@@ -205,6 +217,15 @@ else
         @foreach (var row in Rows) { <tr><td>@row["seq"]</td><td>@FmtDate(row["occurred_at"])</td><td>@row["actor"]<br /><small class="hint">@row["actor_role"]</small></td><td><span class="mono">@row["action"]</span></td><td>@row["resource_type"]<br /><span class="mono" title="@row["resource_id"]">@Short(row["resource_id"])</span></td><td><span class="mono" title="@row["event_hash"]">@Short(row["event_hash"])</span></td><td><details><summary>Inspect</summary><BankNoteAI.Portal.Components.Tables.KeyValueTable Data='row["payload"]' /></details></td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No audit events match this filter.</p> }</div>
     }
+    else if (tab == "Sync")
+    {
+        <div class="panel"><h2>Central synchronization</h2><p>Decisions are stored locally first and published through the durable outbox. Flush sends pending messages to the central platform; the receiver deduplicates by idempotency key, so retries are safe.</p>
+        <button class="primary" disabled="@busy" @onclick="FlushSync">Flush outbox now →</button></div>
+        <div class="panel table-wrap"><h2>Dead-letter queue</h2><p class="hint">Messages that exhausted their retry budget land here. Requeue returns a message to the pending queue with a fresh attempt budget under the same idempotency key.</p>
+        <table><thead><tr><th scope="col">Idempotency key</th><th scope="col">Aggregate</th><th scope="col">Attempts</th><th scope="col">Last error</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>
+        @foreach (var row in Rows) { <tr><td><span class="mono" title="@row["idempotency_key"]">@row["idempotency_key"]</span></td><td>@row["aggregate_type"]<br /><span class="mono hint" title="@row["aggregate_id"]">@Short(row["aggregate_id"])</span></td><td>@row["attempts"]</td><td>@(row["last_error"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td><button disabled="@busy" @onclick="() => RequeueDeadLetter(row)">Requeue</button></td></tr> }
+        </tbody></table>@if (!Rows.Any()) { <p class="empty">Dead-letter queue is empty. Every outbox message is publishable.</p> }</div>
+    }
     else if (tab == "Users & access" && Api.Can("user:manage"))
     {
         <BankNoteAI.Portal.Components.Administration.UsersAccess OnSessionEnded="SignOut" />
@@ -248,13 +269,40 @@ else
     List<string> profiles = [];
     List<JsonNode> profileSummaries = [];
     List<JsonNode> sessionAnalyses = [];
-    (string Label, string Permission)[] Sections = [
-        ("Overview", "dashboard:read"), ("Analyze", "decision:create"),
-        ("Decisions", "decision:read"), ("Approvals", "approval:read"),
-        ("Profiles", "registry:read"), ("Devices", "device:read"),
-        ("Models", "model:read"), ("Audit", "audit:read"), ("Users & access", "user:manage") ];
-    string[] Tabs => !Api.SignedIn ? [] : Api.MustChangePassword ? ["My account"] :
-        Sections.Where(s => Api.Can(s.Permission)).Select(s => s.Label).Append("My account").ToArray();
+    record NavItem(string Label, string Permission, string Icon);
+    record NavGroup(string Heading, NavItem[] Items);
+    const string SvgOpen = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">";
+    const string SvgClose = "</svg>";
+    string Svg(string paths) => SvgOpen + paths + SvgClose;
+    NavGroup[] NavDefinitions =>
+    [
+        new("OPERATIONS", [
+            new("Overview", "dashboard:read", Svg("<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/>")),
+            new("Analyze", "decision:create", Svg("<path d=\"M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16\"/>")),
+            new("Decisions", "decision:read", Svg("<path d=\"M10 6h11M10 12h11M10 18h11\"/><path d=\"m3.5 6 1.2 1.2L7 4.9M3.5 12l1.2 1.2L7 10.9M3.5 18l1.2 1.2L7 16.9\"/>")),
+        ]),
+        new("GOVERNANCE", [
+            new("Approvals", "approval:read", Svg("<path d=\"M12 3l7 3v5c0 4.6-3 8.6-7 10-4-1.4-7-5.4-7-10V6z\"/><path d=\"m9 12 2 2 4-4\"/>")),
+            new("Profiles", "registry:read", Svg("<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><circle cx=\"8.5\" cy=\"11\" r=\"2\"/><path d=\"M5.8 17c.7-1.3 1.7-2 2.7-2s2 .7 2.7 2M14.5 9.5H18M14.5 13H18\"/>")),
+            new("Models", "model:read", Svg("<rect x=\"7\" y=\"7\" width=\"10\" height=\"10\" rx=\"2\"/><path d=\"M10 2v3M14 2v3M10 19v3M14 19v3M2 10h3M2 14h3M19 10h3M19 14h3\"/>")),
+        ]),
+        new("INFRASTRUCTURE", [
+            new("Devices", "device:read", Svg("<rect x=\"7\" y=\"3\" width=\"10\" height=\"13\" rx=\"2\"/><path d=\"M10 8h4M12 16v2M8.5 21h7\"/>")),
+            new("Audit", "audit:read", Svg("<path d=\"M7 3h8l4 4v14H7z\"/><path d=\"M15 3v4h4M10 12h6M10 16h6\"/>")),
+            new("Sync", "sync:run", Svg("<path d=\"M20 12a8 8 0 1 1-2.34-5.66M20 3v5h-5\"/>")),
+            new("Users & access", "user:manage", Svg("<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M3 20c.8-3.2 3-5 6-5s5.2 1.8 6 5M16 4.6a3.5 3.5 0 0 1 0 6.8M17.2 15.1c2 .6 3.3 2.1 3.8 4.9\"/>")),
+        ]),
+    ];
+    List<NavGroup> NavGroups => !Api.SignedIn ? [] : Api.MustChangePassword
+        ? [new("", [new("My account", "", Svg("<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c.9-3.8 4-6 8-6s7.1 2.2 8 6\"/>"))])]
+        : NavDefinitions
+            .Select(g => new NavGroup(g.Heading, g.Items.Where(i => Api.Can(i.Permission)).ToArray()))
+            .Where(g => g.Items.Length > 0)
+            .Append(new NavGroup("ACCOUNT", [new("My account", "", Svg("<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c.9-3.8 4-6 8-6s7.1 2.2 8 6\"/>"))]))
+            .ToList();
+    string[] Tabs => NavGroups.SelectMany(g => g.Items).Select(i => i.Label).ToArray();
+    int pendingApprovals;
+    int deadLetterCount;
     string[] Outcomes = ["CONFIRMED_GENUINE", "CONFIRMED_COUNTERFEIT", "ESCALATED_TO_BRANCH", "RETURNED_FOR_RESCAN"];
     IEnumerable<JsonNode> Rows => ((data is JsonArray a ? a : data?["items"] as JsonArray) ?? []).OfType<JsonNode>();
     string Short(JsonNode? value) => value?.ToString() is string s ? s[..Math.Min(10, s.Length)] : "—";
@@ -268,6 +316,18 @@ else
         data = null;
         await Api.RefreshIdentity();
         if (!Tabs.Contains(tab)) tab = Tabs.FirstOrDefault() ?? "My account";
+        try {
+            if (Api.Can("approval:read")) {
+                var approvals = await Api.Get("api/v1/approvals/");
+                pendingApprovals = approvals.AsArray().Count(a => a?["status"]?.ToString() == "PENDING");
+            }
+        } catch { pendingApprovals = 0; }
+        try {
+            if (Api.Can("sync:run")) {
+                var dead = await Api.Get("api/v1/sync/dead-letter?limit=100");
+                deadLetterCount = dead["items"]?.AsArray().Count ?? 0;
+            }
+        } catch { deadLetterCount = 0; }
         if (tab is "Users & access" or "My account") return;
         if (tab == "Analyze") {
             var list = await Api.Get("api/v1/registry/profiles");
@@ -285,6 +345,8 @@ else
             data = await Api.Get("api/v1/models/");
         } else if (tab == "Audit") {
             data = await Api.Get("api/v1/audit/" + (string.IsNullOrWhiteSpace(auditAction) ? "" : $"?action={Uri.EscapeDataString(auditAction.Trim())}&limit=100"));
+        } else if (tab == "Sync") {
+            data = await Api.Get("api/v1/sync/dead-letter?limit=100");
         } else data = await Api.Get(tab switch {
             "Overview" => "api/v1/decisions/dashboard", _ => "api/v1/audit/" });
     }
@@ -430,4 +492,14 @@ else
         await Load();
     });
     async Task VerifyAudit() => await Run(async () => { auditVerify = await Api.Get("api/v1/audit/verify"); });
+    async Task FlushSync() => await Run(async () => {
+        var result = await Api.Post("api/v1/sync/flush", new { });
+        notice = $"Flush complete: {result["published"]} published, {result["failed"]} failed.";
+        await Load();
+    });
+    async Task RequeueDeadLetter(JsonNode row) => await Run(async () => {
+        await Api.Post($"api/v1/sync/dead-letter/{Text(row["id"])}/requeue", new { });
+        notice = "Message requeued with a fresh attempt budget.";
+        await Load();
+    });
 }
