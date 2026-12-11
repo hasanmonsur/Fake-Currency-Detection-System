@@ -82,15 +82,26 @@ class VisionPipeline:
         self.enable_ocr = enable_ocr
 
     # ------------------------------------------------------------------
-    def verify(self, profile: CurrencyProfile, image_bgr: np.ndarray) -> VisionOutcome:
+    def verify(
+        self,
+        profile: CurrencyProfile,
+        image_bgr: np.ndarray,
+        *,
+        channel_images: dict[CaptureChannel, np.ndarray] | None = None,
+        measurements: dict[CaptureChannel, dict[str, float]] | None = None,
+    ) -> VisionOutcome:
         started = time.perf_counter()
         processed = self.preprocessor.process(image_bgr, canonical_size=profile.canonical_size)
+        channel_images = channel_images or {}
+        measurements = measurements or {}
 
         evidence: list[Evidence] = []
         for feature in profile.features:
             t0 = time.perf_counter()
             try:
-                item = self._verify_feature(profile, feature, processed)
+                item = self._verify_feature(
+                    profile, feature, processed, channel_images, measurements
+                )
             except Exception as exc:
                 logger.exception("verifier %s crashed", feature.id)
                 item = self._evidence(
@@ -111,33 +122,111 @@ class VisionPipeline:
 
     # ------------------------------------------------------------------
     def _verify_feature(
-        self, profile: CurrencyProfile, feature: FeatureSpec, processed: PreprocessedImage
+        self,
+        profile: CurrencyProfile,
+        feature: FeatureSpec,
+        processed: PreprocessedImage,
+        channel_images: dict[CaptureChannel, np.ndarray],
+        measurements: dict[CaptureChannel, dict[str, float]],
     ) -> Evidence:
+        # Numeric sensor channels (magnetic/thickness) are measurements, not images.
+        if feature.kind in (EvidenceKind.MAGNETIC, EvidenceKind.THICKNESS):
+            return self._verify_numeric(feature, measurements)
+
+        active = processed
         if feature.channel != CaptureChannel.RGB_FRONT:
-            return self._evidence(
-                feature,
-                EvidenceStatus.UNAVAILABLE,
-                "a qualified verifier for this sensor channel is not installed",
-            )
+            channel_image = channel_images.get(feature.channel)
+            if channel_image is None:
+                return self._evidence(
+                    feature,
+                    EvidenceStatus.UNAVAILABLE,
+                    f"no {feature.channel} frame was captured for this session; "
+                    "RGB evidence cannot substitute for another physical channel",
+                    metrics={"channel": str(feature.channel)},
+                )
+            if feature.kind in (EvidenceKind.CLASSIFIER, EvidenceKind.ANOMALY):
+                return self._evidence(
+                    feature,
+                    EvidenceStatus.UNAVAILABLE,
+                    f"{feature.kind} models operate on the RGB front capture in this deployment",
+                    metrics={"channel": str(feature.channel)},
+                )
+            active = self.preprocessor.process(channel_image, canonical_size=profile.canonical_size)
+
         match feature.kind:
             case EvidenceKind.TEMPLATE_MATCH:
-                return self._verify_template(profile, feature, processed)
+                return self._verify_template(profile, feature, active)
             case EvidenceKind.BLEED_LINES:
-                return self._verify_bleed_lines(profile, feature, processed)
+                return self._verify_bleed_lines(profile, feature, active)
             case EvidenceKind.SERIAL_PANEL:
-                return self._verify_serial_panel(feature, processed)
+                return self._verify_serial_panel(feature, active)
             case EvidenceKind.SERIAL_FORMAT:
-                return self._verify_serial_format(feature, processed)
+                return self._verify_serial_format(feature, active)
             case EvidenceKind.CLASSIFIER:
-                return self._verify_classifier(profile, feature, processed)
+                return self._verify_classifier(profile, feature, active)
             case EvidenceKind.ANOMALY:
-                return self._verify_anomaly(feature, processed)
+                return self._verify_anomaly(feature, active)
             case _:
                 return self._evidence(
                     feature,
                     EvidenceStatus.UNAVAILABLE,
                     f"no verifier is configured for {feature.kind}",
                 )
+
+    # ------------------------------------------------------------------
+    def _verify_numeric(
+        self, feature: FeatureSpec, measurements: dict[CaptureChannel, dict[str, float]]
+    ) -> Evidence:
+        """Range-check a numeric sensor measurement against the profile's expected band.
+
+        The band and field come from the signed-off profile; without either the
+        verifier abstains (INCONCLUSIVE/UNAVAILABLE) instead of guessing.
+        """
+        params = feature.params
+        data = measurements.get(feature.channel)
+        if data is None:
+            return self._evidence(
+                feature,
+                EvidenceStatus.UNAVAILABLE,
+                f"no {feature.channel} measurement was supplied for this session",
+                metrics={"channel": str(feature.channel)},
+            )
+        field = str(params.get("field", "value"))
+        if field not in data:
+            return self._evidence(
+                feature,
+                EvidenceStatus.INCONCLUSIVE,
+                f"{feature.channel} measurement has no '{field}' field",
+                metrics={"channel": str(feature.channel), "available_fields": sorted(data)},
+            )
+        low = params.get("min_value")
+        high = params.get("max_value")
+        if low is None and high is None:
+            return self._evidence(
+                feature,
+                EvidenceStatus.INCONCLUSIVE,
+                f"profile declares no expected range for {feature.kind} field '{field}'",
+                metrics={"channel": str(feature.channel), "field": field, "value": data[field]},
+            )
+        value = float(data[field])
+        unit = str(params.get("unit", ""))
+        passed = (low is None or value >= float(low)) and (high is None or value <= float(high))
+        band = f"[{low}, {high}] {unit}".strip()
+        return self._evidence(
+            feature,
+            EvidenceStatus.PASS if passed else EvidenceStatus.FAIL,
+            f"{feature.channel} {field}={value:g} {unit} (expected {band})".strip(),
+            score=1.0 if passed else 0.0,
+            confidence=1.0,
+            metrics={
+                "channel": str(feature.channel),
+                "field": field,
+                "value": value,
+                "min_value": low,
+                "max_value": high,
+                "unit": unit,
+            },
+        )
 
     # ------------------------------------------------------------------
     def _verify_template(

@@ -105,10 +105,41 @@ class AuthenticationService:
         evidence: list[Evidence] = []
 
         if profile is not None:
+            channel_images: dict[CaptureChannel, Any] = {}
+            measurements: dict[CaptureChannel, dict[str, float]] = {}
+            for frame in frames:
+                if frame.channel == CaptureChannel.RGB_FRONT.value:
+                    continue
+                try:
+                    channel = CaptureChannel(frame.channel)
+                except ValueError:
+                    continue
+                stored = self.evidence_store.get(frame.storage_key, expected_sha256=frame.sha256)
+                if frame.content_type == "application/json":
+                    parsed = _parse_measurement(stored)
+                    if parsed is not None:
+                        measurements[channel] = parsed
+                else:
+                    channel_images[channel] = _decode_image(stored)
             if rgb is not None:
                 data = self.evidence_store.get(rgb.storage_key, expected_sha256=rgb.sha256)
                 image = _decode_image(data)
-                outcome = self.pipeline.verify(profile, image)
+                outcome = self.pipeline.verify(
+                    profile, image, channel_images=channel_images, measurements=measurements
+                )
+                evidence = outcome.evidence
+                quality = outcome.preprocessed.quality.to_dict()
+            elif channel_images or measurements:
+                # No RGB front frame: image verifiers cannot run, but channel
+                # evidence is still evaluated (and gates will RESCAN by policy).
+                outcome = self.pipeline.verify(
+                    profile,
+                    np.zeros(
+                        (profile.canonical_size[1], profile.canonical_size[0], 3), dtype=np.uint8
+                    ),
+                    channel_images=channel_images,
+                    measurements=measurements,
+                )
                 evidence = outcome.evidence
                 quality = outcome.preprocessed.quality.to_dict()
             context = self._context(profile, frames, device_status, quality, rgb is not None)
@@ -577,3 +608,23 @@ def _decode_image(data: bytes) -> np.ndarray:
     if image is None:
         raise PolicyViolation("stored frame is not a decodable image")
     return image
+
+
+def _parse_measurement(data: bytes) -> dict[str, float] | None:
+    """Parse a stored sensor-measurement payload; uncalibrated/corrupt data is ignored."""
+    try:
+        payload = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict) or not payload.get("calibration_id"):
+        return None
+    values = payload.get("values")
+    if not isinstance(values, dict) or not values:
+        return None
+    parsed: dict[str, float] = {}
+    for key, value in values.items():
+        try:
+            parsed[str(key)] = float(value)
+        except (TypeError, ValueError):
+            return None
+    return parsed

@@ -24,6 +24,14 @@ class StartCapture(BaseModel):
     profile_key: str | None = None
 
 
+class SensorMeasurement(BaseModel):
+    """Numeric sensor reading (magnetic/thickness). Image channels use /frames."""
+
+    channel: CaptureChannel
+    values: dict[str, float]
+    calibration_id: str
+
+
 @router.post("/", status_code=201)
 def start(
     payload: StartCapture,
@@ -56,6 +64,26 @@ def frame(
             session_id=session_id,
             operator=actor,
             upload=FrameUpload(channel, data, file.content_type or ""),
+        )
+        return {"id": row.id, "channel": row.channel, "sha256": row.sha256}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{session_id}/measurements", status_code=201)
+def measurement(
+    session_id: str,
+    payload: SensorMeasurement,
+    acquisition: Annotated[AcquisitionService, Depends(acquisition_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
+):
+    try:
+        row = acquisition.add_measurement(
+            session_id=session_id,
+            operator=actor,
+            channel=payload.channel,
+            values=payload.values,
+            calibration_id=payload.calibration_id,
         )
         return {"id": row.id, "channel": row.channel, "sha256": row.sha256}
     except Exception as exc:
