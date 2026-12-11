@@ -343,6 +343,10 @@ else
     {
         <div class="panel"><h2>@L("Central synchronization")</h2><p>Decisions are stored locally first and published through the durable outbox. Flush sends pending messages to the central platform; the receiver deduplicates by idempotency key, so retries are safe.</p>
         <button class="primary" disabled="@busy" @onclick="FlushSync">@L("Flush outbox now →")</button></div>
+        <div class="panel"><h2>@L("Background jobs (cron)")</h2><p class="hint">@L("Scheduled auto-read and check jobs running in the backend. Run now triggers an immediate execution.")</p>
+        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Job")</th><th scope="col">@L("Every")</th><th scope="col">@L("Last run")</th><th scope="col">@L("Next run")</th><th scope="col">@L("Last result")</th><th scope="col"></th></tr></thead><tbody>
+        @foreach (var job in cronJobs) { <tr><td><span class="mono">@job["name"]</span></td><td>@job["interval_seconds"]s</td><td>@FmtDate(job["last_run_at"])</td><td>@FmtDate(job["next_run_at"])</td><td><span class="mono">@(job["last_error"]?.ToString() ?? job["last_result"]?.ToString() ?? "—")</span></td><td>@if (Api.Can("sync:run")) { <button disabled="@busy" @onclick="() => RunJobNow(job)">Run now</button> }</td></tr> }
+        </tbody></table>@if (!cronJobs.Any()) { <p class="empty">@L("No background jobs are running. Enable auto-ingest or sync in backend settings.")</p> }</div></div>
         <div class="panel table-wrap"><h2>@L("Dead-letter queue")</h2><p class="hint">Messages that exhausted their retry budget land here. Requeue returns a message to the pending queue with a fresh attempt budget under the same idempotency key.</p>
         <table><thead><tr><th scope="col">Idempotency key</th><th scope="col">@L("Aggregate")</th><th scope="col">@L("Attempts")</th><th scope="col">@L("Last error")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr><td><span class="mono" title="@row["idempotency_key"]">@row["idempotency_key"]</span></td><td>@row["aggregate_type"]<br /><span class="mono hint" title="@row["aggregate_id"]">@Short(row["aggregate_id"])</span></td><td>@row["attempts"]</td><td>@(row["last_error"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td><button disabled="@busy" @onclick="() => RequeueDeadLetter(row)">@L("Requeue")</button></td></tr> }
@@ -487,6 +491,15 @@ else
         ["Attempts"] = "প্রচেষ্টা",
         ["Last error"] = "সর্বশেষ ত্রুটি",
         ["Requeue"] = "আবার সারিতে দিন",
+        ["Background jobs (cron)"] = "ব্যাকগ্রাউন্ড জব (ক্রন)",
+        ["Scheduled auto-read and check jobs running in the backend. Run now triggers an immediate execution."] = "ব্যাকএন্ডে চলমান নির্ধারিত অটো-রিড ও চেক জব। এখনই চালান অবিলম্বে একটি রান চালায়।",
+        ["Every"] = "প্রতি",
+        ["Job"] = "জব",
+        ["Last run"] = "শেষ রান",
+        ["Next run"] = "পরের রান",
+        ["Last result"] = "শেষ ফলাফল",
+        ["Run now"] = "এখনই চালান",
+        ["No background jobs are running. Enable auto-ingest or sync in backend settings."] = "কোনো ব্যাকগ্রাউন্ড জব চলছে না। ব্যাকএন্ড সেটিংসে অটো-ইনজেস্ট বা সিঙ্ক চালু করুন।",
         ["Engine"] = "ইঞ্জিন",
         ["Denomination suggestions (raw text is never rewritten):"] = "মূল্যমান পরামর্শ (মূল টেক্সট পরিবর্তন করা হয় না):",
         ["Denomination"] = "মূল্যমান",
@@ -552,6 +565,7 @@ else
     JsonNode? ocrResult, exportResult;
     string teachProfile = "", teachAuthenticity = "unknown", teachSide = "front", teachNoteId = "", teachSerial = "", teachNote = "", teachDenomination = "";
     List<JsonNode> learningSamples = [];
+    List<JsonNode> cronJobs = [];
     Dictionary<string, string> learnThumbs = [];
     string profileJson = "";
     string? profileJsonError;
@@ -671,6 +685,7 @@ else
             data = await Api.Get("api/v1/audit/" + (string.IsNullOrWhiteSpace(auditAction) ? "" : $"?action={Uri.EscapeDataString(auditAction.Trim())}&limit=100"));
         } else if (tab == "Sync") {
             data = await Api.Get("api/v1/sync/dead-letter?limit=100");
+            try { cronJobs = (await Api.Get("api/v1/system/jobs")).AsArray().OfType<JsonNode>().ToList(); } catch { cronJobs = []; }
         } else if (tab == "Overview") {
             data = await Api.Get("api/v1/decisions/dashboard");
             try { var recent = await Api.Get("api/v1/decisions/?limit=5"); recentDecisions = recent["items"] is JsonArray items ? items.OfType<JsonNode>().ToList() : []; } catch { recentDecisions = []; }
@@ -1066,6 +1081,11 @@ else
         await Load();
     });
     async Task VerifyAudit() => await Run(async () => { auditVerify = await Api.Get("api/v1/audit/verify"); });
+    async Task RunJobNow(JsonNode job) => await Run(async () => {
+        await Api.Post($"api/v1/system/jobs/{Text(job["name"])}/run", new { });
+        notice = $"Job {job["name"]} executed.";
+        await Load();
+    });
     async Task FlushSync() => await Run(async () => {
         var result = await Api.Post("api/v1/sync/flush", new { });
         notice = $"Flush complete: {result["published"]} published, {result["failed"]} failed.";
