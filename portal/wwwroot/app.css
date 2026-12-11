@@ -28,3 +28,11 @@
 .nav-badge{background:#dcf2b1;color:#1d3a2d;border-radius:999px;font-size:10px;font-weight:700;padding:1px 7px;min-width:20px;text-align:center}
 .nav-badge-warn{background:#f7b731;color:#4a3200}
 @media(max-width:600px){.nav-heading{display:none}}
+aside{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3f6b58 #102f29}
+aside::-webkit-scrollbar{width:8px}
+aside::-webkit-scrollbar-thumb{background:#3f6b58;border-radius:4px}
+aside::-webkit-scrollbar-track{background:#102f29}
+.camera-video{display:block;width:100%;max-width:520px;border-radius:10px;border:1px solid #dce4db;background:#000}
+.metric-tile{margin:0;padding:20px}
+.metric-tile strong{font-size:20px;overflow-wrap:anywhere}
+@media print{aside,header,.toolbar,.filter-row,button{display:none!important}main{margin:0;width:100%}.content{max-width:none;padding:0}.panel{break-inside:avoid}}

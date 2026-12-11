@@ -29,6 +29,14 @@ public sealed class ApiSession : IDisposable
     public ApiSession(IConfiguration config) => http = new HttpClient {
         BaseAddress = new Uri(config["ApiBaseUrl"] ?? "http://127.0.0.1:8000/") };
 
+    private static string ErrorMessage(JsonNode? json, HttpStatusCode status)
+    {
+        var message = json?["error"]?.ToString();
+        if (string.IsNullOrWhiteSpace(message) && json?["detail"] is JsonArray errors)
+            message = string.Join("; ", errors.Select(e => e?["msg"]?.ToString()));
+        return message ?? json?["detail"]?.ToString() ?? $"Request failed (HTTP {(int)status}).";
+    }
+
     private static async Task<JsonNode> Read(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();
@@ -36,13 +44,7 @@ public sealed class ApiSession : IDisposable
         try { if (!string.IsNullOrWhiteSpace(text)) json = JsonNode.Parse(text); }
         catch (JsonException) { }
         if (!response.IsSuccessStatusCode)
-        {
-            var message = json?["error"]?.ToString();
-            if (string.IsNullOrWhiteSpace(message) && json?["detail"] is JsonArray errors)
-                message = string.Join("; ", errors.Select(e => e?["msg"]?.ToString()));
-            message ??= json?["detail"]?.ToString() ?? $"Request failed (HTTP {(int)response.StatusCode}).";
-            throw new ApiException(response.StatusCode, message);
-        }
+            throw new ApiException(response.StatusCode, ErrorMessage(json, response.StatusCode));
         return json ?? new JsonObject();
     }
 
@@ -94,6 +96,21 @@ public sealed class ApiSession : IDisposable
         await EnsureFresh();
         using var response = await http.GetAsync(path);
         return await Read(response);
+    }
+
+    public async Task<string> GetText(string path)
+    {
+        await EnsureFresh();
+        using var response = await http.GetAsync(path);
+        var text = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+            JsonNode? json = null;
+            try { if (!string.IsNullOrWhiteSpace(text)) json = JsonNode.Parse(text); }
+            catch (JsonException) { }
+            throw new ApiException(response.StatusCode, ErrorMessage(json, response.StatusCode));
+        }
+        return text;
     }
 
     public async Task<JsonNode> Post(string path, object payload)

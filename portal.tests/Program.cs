@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 
 var checks = 0;
 void Check(bool condition, string name) {
@@ -33,6 +34,7 @@ collection.AddSingleton<IConfiguration>(config);
 collection.AddSingleton<IWebHostEnvironment>(new TestEnvironment(Environments.Development));
 collection.AddSingleton<TestingAccess>();
 collection.AddSingleton<ApiSession>();
+collection.AddSingleton<IJSRuntime>(new FakeJSRuntime());
 using var services = collection.BuildServiceProvider();
 await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
 async Task<string> Render<T>(Dictionary<string, object?>? parameters = null) where T : IComponent {
@@ -72,4 +74,11 @@ sealed class TestEnvironment(string name) : IWebHostEnvironment {
     public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     public string WebRootPath { get; set; } = Directory.GetCurrentDirectory();
     public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+}
+
+sealed class FakeJSRuntime : IJSRuntime {
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+        ValueTask.FromResult(default(TValue)!);
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+        ValueTask.FromResult(default(TValue)!);
 }

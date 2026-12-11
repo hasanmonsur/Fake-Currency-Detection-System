@@ -1,7 +1,10 @@
+@using Microsoft.JSInterop
 @using System.Text.Json.Nodes
+@inject IJSRuntime Js
 
 @if (Record is not null)
 {
+    <div class="details-actions"><button class="quiet" @onclick="Print">Print report</button></div>
     <div class="verdict @Verdict(Record["result"]?.ToString()).Css" role="status">
         <span class="verdict-mark" aria-hidden="true">@Verdict(Record["result"]?.ToString()).Mark</span>
         <span><strong>@Verdict(Record["result"]?.ToString()).Label</strong><small>@Verdict(Record["result"]?.ToString()).Explanation</small></span>
@@ -29,6 +32,7 @@
     string Percent(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? number.ToString("P1") : "—";
     string StatusClass(JsonNode? node) => "st-" + (node?.ToString()?.ToLowerInvariant() ?? "unknown");
     string Meter(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? $"{Math.Clamp(number, 0, 1) * 100:0}%" : "0%";
+    Task Print() => Js.InvokeVoidAsync("print").AsTask();
     (string Css, string Mark, string Label, string Explanation) Verdict(string? result) => result switch
     {
         "PASS" => ("verdict-pass", "✓", "VALID", "All mandatory security evidence passed. Follow bank-approved operating policy."),

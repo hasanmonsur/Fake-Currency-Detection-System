@@ -1,7 +1,9 @@
 @page "/"
+@using Microsoft.JSInterop
 @using System.Text.Json
 @using System.Text.Json.Nodes
 @inject ApiSession Api
+@inject IJSRuntime Js
 
 <PageTitle>BankNoteAI · Operations</PageTitle>
 <div class="workspace">
@@ -43,6 +45,15 @@ else
         <div class="panel table-wrap"><h2>Decision activity · last 24 hours</h2><table><thead><tr><th scope="col">Verdict</th><th scope="col">Decisions</th></tr></thead><tbody>@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
         { <tr><td><span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result)</span></td><td>@(data?["counts"]?[result]?.ToString() ?? "0")</td></tr> }</tbody></table></div>
         <div class="panel"><h2>Keep the evidence complete.</h2><p>A decision depends on the configured mandatory features and capture channels. Missing evidence requires review or another capture.</p><p>Pending synchronization: <b>@(data?["pending_sync"]?.ToString() ?? "—")</b></p></div>
+        <div class="metrics">
+            <div class="panel metric-tile"><strong>@pendingApprovals</strong><small>Pending approvals</small></div>
+            <div class="panel metric-tile"><strong>@deadLetterCount</strong><small>Dead-letter messages</small></div>
+            <div class="panel metric-tile"><strong>@ShortModel(classifierModel)</strong><small>Active classifier model</small></div>
+            <div class="panel metric-tile"><strong>@ShortModel(anomalyModel)</strong><small>Active anomaly model</small></div>
+        </div>
+        <div class="panel table-wrap"><h2>Latest decisions</h2><table><thead><tr><th scope="col">Verdict</th><th scope="col">Profile</th><th scope="col">Score</th><th scope="col">Created</th></tr></thead><tbody>
+        @foreach (var row in recentDecisions) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
+        </tbody></table>@if (!recentDecisions.Any()) { <p class="empty">No decisions yet. Use Analyze to screen your first note.</p> }</div>
     }
     else if (tab == "Analyze")
     {
@@ -52,13 +63,21 @@ else
         <label for="capture">RGB front image</label>
         <div class="dropzone"><InputFile id="capture" OnChange="ChooseFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
         <p>Drag &amp; drop an image here, or click to browse.<br /><small>JPEG, PNG, WebP or TIFF · max 25 MB · authorized specimens only</small></p></div>
+        <p><button disabled="@busy" @onclick="ToggleCamera">@(cameraActive ? "Stop camera" : "Use camera instead")</button></p>
+        @if (cameraActive) { <p><button class="primary" disabled="@busy" @onclick="CaptureFromCamera">Capture photo</button></p> }
+        <video id="camera-video" class="camera-video" autoplay playsinline muted style="@(cameraActive ? "" : "display:none")"></video>
+        @if (cameraError is not null) { <div class="error" role="alert">@cameraError</div> }
         @if (fileError is not null) { <div class="error" role="alert">@fileError</div> }
         @if (file is not null)
         {
             <div class="file-chip"><span>@file.Name · @FormatSize(file.Size)</span><button class="quiet" @onclick="ClearFile">Remove</button></div>
-            @if (previewUrl is not null) { <img class="preview-img" src="@previewUrl" alt="Selected banknote preview" /> }
         }
-        <button class="primary" disabled="@(busy || file is null || fileError is not null || profile.Length == 0)" @onclick="Analyze">@(busy ? "Analyzing evidence…" : "Analyze evidence →")</button></div>
+        @if (file is null && cameraBytes is not null)
+        {
+            <div class="file-chip"><span>Camera capture · @FormatSize(cameraBytes.Length)</span><button class="quiet" @onclick="ClearFile">Remove</button></div>
+        }
+        @if (previewUrl is not null) { <img class="preview-img" src="@previewUrl" alt="Selected banknote preview" /> }
+        <button class="primary" disabled="@(busy || (file is null && cameraBytes is null) || fileError is not null || profile.Length == 0)" @onclick="Analyze">@(busy ? "Analyzing evidence…" : "Analyze evidence →")</button></div>
         @if (analysis is not null)
         {
             <div class="banner @NextAction(analysis).Css" role="status"><strong>@NextAction(analysis).Title</strong>@NextAction(analysis).Text</div>
@@ -69,7 +88,7 @@ else
         }
         @if (sessionAnalyses.Any())
         {
-            <div class="panel table-wrap"><h2>This session</h2><table><thead><tr><th scope="col">Result</th><th scope="col">Profile</th><th scope="col">Score</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>
+            <div class="panel table-wrap"><h2>This session</h2><table><thead><tr><th scope="col">Verdict</th><th scope="col">Profile</th><th scope="col">Score</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>
             @foreach (var row in sessionAnalyses) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td><button class="quiet" @onclick="() => { analysis = row; analysisReplay = null; }">View</button></td></tr> }
             </tbody></table></div>
         }
@@ -85,7 +104,13 @@ else
             <option value="RESCAN">Retake image (RESCAN)</option>
             <option value="UNSUPPORTED">Unsupported (UNSUPPORTED)</option>
             <option value="DEVICE_ERROR">Device error (DEVICE_ERROR)</option>
-        </select></div><p class="hint">Raw system codes are shown in each verdict's tooltip and details view.</p></div></div>
+        </select></div><div><label for="decision-profile-filter">Profile</label>
+        <select id="decision-profile-filter" @bind="decisionProfileFilter" @bind:after="Refresh">
+            <option value="">All profiles</option>
+            @foreach (var p in profiles) { <option value="@p">@p</option> }
+        </select></div>
+        @if (Api.Can("decision:read:all")) { <div><label>Export</label><br /><button disabled="@busy" @onclick="ExportDecisions">Download CSV</button></div> }
+        <p class="hint">Raw system codes are shown in each verdict's tooltip and details view.</p></div></div>
         <div class="panel table-wrap"><table><thead><tr><th>Decision</th><th>Profile</th><th>Verdict</th><th>Score</th><th>Created</th><th>Review</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><button class="quiet" @onclick="() => Inspect(row)">@Short(row["id"])</button></td><td>@row["profile_key"]</td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded for this verdict yet.</p> }</div>
@@ -246,6 +271,13 @@ else
     string? error;
     string? notice;
     string decisionFilter = "";
+    string decisionProfileFilter = "";
+    bool cameraActive;
+    string? cameraError;
+    byte[]? cameraBytes;
+    List<JsonNode> recentDecisions = [];
+    string classifierModel = "—";
+    string anomalyModel = "—";
     string approvalFilter = "";
     string modelFilter = "";
     string auditAction = "";
@@ -309,8 +341,8 @@ else
     async Task Run(Func<Task> action) { busy = true; error = null; notice = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
     async Task SignIn() => await Run(async () => { await Api.Login(username, password); password = ""; tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
     async Task TestingSignedIn() => await Run(async () => { tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
-    async Task SignOut() => await Run(async () => { await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); });
-    async Task Switch(string value) { tab = value; selected = replay = null; await Refresh(); }
+    async Task SignOut() => await Run(async () => { await StopCamera(); await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); });
+    async Task Switch(string value) { await StopCamera(); tab = value; selected = replay = null; await Refresh(); }
     async Task Refresh() => await Run(Load);
     async Task Load() {
         data = null;
@@ -334,7 +366,12 @@ else
             profileSummaries = list.AsArray().OfType<JsonNode>().ToList();
             profiles = profileSummaries.Select(p => p["key"]!.ToString()).ToList(); profile = profiles.FirstOrDefault() ?? "";
         } else if (tab == "Decisions") {
-            data = await Api.Get("api/v1/decisions/" + (decisionFilter.Length == 0 ? "" : $"?result={Uri.EscapeDataString(decisionFilter)}"));
+            try {
+                var summaries = await Api.Get("api/v1/registry/profiles");
+                profileSummaries = summaries.AsArray().OfType<JsonNode>().ToList();
+                profiles = profileSummaries.Select(p => p["key"]!.ToString()).ToList();
+            } catch { }
+            data = await Api.Get("api/v1/decisions/" + DecisionsQuery());
         } else if (tab == "Approvals") {
             data = await Api.Get("api/v1/approvals/");
         } else if (tab == "Profiles") {
@@ -347,12 +384,60 @@ else
             data = await Api.Get("api/v1/audit/" + (string.IsNullOrWhiteSpace(auditAction) ? "" : $"?action={Uri.EscapeDataString(auditAction.Trim())}&limit=100"));
         } else if (tab == "Sync") {
             data = await Api.Get("api/v1/sync/dead-letter?limit=100");
+        } else if (tab == "Overview") {
+            data = await Api.Get("api/v1/decisions/dashboard");
+            try { var recent = await Api.Get("api/v1/decisions/?limit=5"); recentDecisions = recent["items"] is JsonArray items ? items.OfType<JsonNode>().ToList() : []; } catch { recentDecisions = []; }
+            try { var cm = await Api.Get("api/v1/models/active/classifier"); classifierModel = cm["name"]?.ToString() ?? "—"; } catch { classifierModel = "—"; }
+            try { var am = await Api.Get("api/v1/models/active/anomaly"); anomalyModel = am["name"]?.ToString() ?? "—"; } catch { anomalyModel = "—"; }
         } else data = await Api.Get(tab switch {
             "Overview" => "api/v1/decisions/dashboard", _ => "api/v1/audit/" });
     }
+    string ShortModel(string? value) => string.IsNullOrEmpty(value) || value == "—" ? "—" : value.Length > 22 ? value[..22] + "…" : value;
+    string DecisionsQuery()
+    {
+        var parts = new List<string>();
+        if (decisionFilter.Length > 0) parts.Add($"result={Uri.EscapeDataString(decisionFilter)}");
+        if (decisionProfileFilter.Length > 0) parts.Add($"profile_key={Uri.EscapeDataString(decisionProfileFilter)}");
+        return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
+    }
+    async Task ExportDecisions() => await Run(async () => {
+        var csv = await Api.GetText("api/v1/decisions/export.csv" + DecisionsQuery());
+        await Js.InvokeVoidAsync("bankNoteFiles.downloadText", "decisions.csv", csv);
+        notice = "Decision export downloaded (audited).";
+    });
+    async Task ToggleCamera()
+    {
+        if (cameraActive) { await StopCamera(); return; }
+        cameraError = null;
+        try
+        {
+            var startError = await Js.InvokeAsync<string>("bankNoteCamera.start", "camera-video");
+            if (!string.IsNullOrEmpty(startError)) { cameraError = startError; return; }
+            cameraActive = true;
+        }
+        catch (Exception ex) { cameraError = $"Camera unavailable: {ex.Message}"; }
+    }
+    async Task StopCamera()
+    {
+        cameraActive = false;
+        try { await Js.InvokeVoidAsync("bankNoteCamera.stop"); } catch { }
+    }
+    async Task CaptureFromCamera() => await Run(async () => {
+        var dataUrl = await Js.InvokeAsync<string?>("bankNoteCamera.capture", "camera-video");
+        await StopCamera();
+        if (string.IsNullOrEmpty(dataUrl) || !dataUrl.Contains(','))
+        {
+            cameraError = "Camera capture failed. Try again.";
+            return;
+        }
+        cameraBytes = Convert.FromBase64String(dataUrl[(dataUrl.IndexOf(',') + 1)..]);
+        previewUrl = dataUrl;
+        file = null;
+        fileError = null;
+    });
     async Task ChooseFile(InputFileChangeEventArgs e)
     {
-        file = null; fileError = null; previewUrl = null; analysisReplay = null;
+        file = null; fileError = null; previewUrl = null; analysisReplay = null; cameraBytes = null;
         var selected = e.File;
         string[] allowed = ["image/jpeg", "image/png", "image/webp", "image/tiff"];
         if (!allowed.Contains((selected.ContentType ?? "").ToLowerInvariant()))
@@ -374,7 +459,7 @@ else
             previewUrl = $"data:{selected.ContentType};base64,{Convert.ToBase64String(memory.ToArray())}";
         }
     }
-    void ClearFile() { file = null; fileError = null; previewUrl = null; }
+    void ClearFile() { file = null; fileError = null; previewUrl = null; cameraBytes = null; }
     string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.0} MB" : $"{bytes / 1024.0:0} KB";
     JsonNode? SelectedProfile() => profileSummaries.FirstOrDefault(p => p["key"]?.ToString() == profile);
     string BadgeClass(JsonNode? value) => "st-" + (value?.ToString()?.ToLowerInvariant() ?? "unknown");
@@ -406,9 +491,19 @@ else
         };
     }
     async Task Analyze() => await Run(async () => {
-        if (file is null) return;
-        await using var stream = file.OpenReadStream(25 * 1024 * 1024);
-        analysis = await Api.Analyze(profile, stream, file.Name, file.ContentType);
+        if (file is null && cameraBytes is null) return;
+        JsonNode result;
+        if (cameraBytes is not null)
+        {
+            using var memory = new MemoryStream(cameraBytes);
+            result = await Api.Analyze(profile, memory, "camera-capture.png", "image/png");
+        }
+        else
+        {
+            await using var stream = file!.OpenReadStream(25 * 1024 * 1024);
+            result = await Api.Analyze(profile, stream, file.Name, file.ContentType);
+        }
+        analysis = result;
         analysisReplay = null;
         sessionAnalyses.Insert(0, analysis);
         while (sessionAnalyses.Count > 10) sessionAnalyses.RemoveAt(sessionAnalyses.Count - 1);
