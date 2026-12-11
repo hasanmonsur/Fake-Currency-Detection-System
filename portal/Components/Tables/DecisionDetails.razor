@@ -9,8 +9,8 @@
     @foreach (var row in Reasons) { <tr><td>@row["code"]</td><td>@(row["message"]?.ToString() ?? "—")</td><td>@(row["severity"]?.ToString() ?? "—")</td></tr> }
     </tbody></table></div>
     @if (Evidence.Any())
-    { <div class="panel table-wrap"><h2>Verification evidence</h2><table><thead><tr><th scope="col">Feature</th><th scope="col">Status</th><th scope="col">Score</th><th scope="col">Confidence</th><th scope="col">Observation</th></tr></thead><tbody>
-        @foreach (var row in Evidence) { <tr><td>@(row["label"]?.ToString() ?? row["feature_id"]?.ToString())</td><td><span class="badge">@row["status"]</span></td><td>@Percent(row["score"])</td><td>@Percent(row["confidence"])</td><td>@row["detail"]</td></tr> }
+    { <div class="panel table-wrap"><h2>Verification evidence</h2><table class="evidence-table"><thead><tr><th scope="col">Feature</th><th scope="col">Status</th><th scope="col">Score</th><th scope="col">Confidence</th><th scope="col">Observation</th></tr></thead><tbody>
+        @foreach (var row in Evidence) { <tr><td>@(row["label"]?.ToString() ?? row["feature_id"]?.ToString())</td><td><span class="badge @StatusClass(row["status"])">@row["status"]</span></td><td>@Percent(row["score"])<span class="meter" aria-hidden="true"><span class="meter-fill" style="width:@Meter(row["score"])"></span></span></td><td>@Percent(row["confidence"])<span class="meter" aria-hidden="true"><span class="meter-fill" style="width:@Meter(row["confidence"])"></span></span></td><td>@row["detail"]</td></tr> }
         </tbody></table></div> }
     @if (Record["quality"] is JsonObject quality && quality.Count > 0)
     { <div class="panel table-wrap"><h2>Capture quality</h2><KeyValueTable Data="quality" /></div> }
@@ -22,4 +22,6 @@
     IEnumerable<JsonNode> Reasons => Record?["reasons"]?.AsArray().OfType<JsonNode>() ?? [];
     IEnumerable<JsonNode> Evidence => Record?["evidence"]?.AsArray().OfType<JsonNode>() ?? [];
     string Percent(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? number.ToString("P1") : "—";
+    string StatusClass(JsonNode? node) => "st-" + (node?.ToString()?.ToLowerInvariant() ?? "unknown");
+    string Meter(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? $"{Math.Clamp(number, 0, 1) * 100:0}%" : "0%";
 }

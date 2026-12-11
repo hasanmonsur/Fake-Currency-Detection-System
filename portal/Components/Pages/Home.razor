@@ -34,9 +34,31 @@ else
     {
         <div class="panel"><h2>Analyze a capture</h2><p>Upload an authorized RGB specimen. Profiles requiring other channels need the device capture API.</p>
         <label for="profile">Currency profile</label><select id="profile" @bind="profile">@foreach (var p in profiles) { <option value="@p">@p</option> }</select>
-        <label for="capture">RGB front image</label><InputFile id="capture" OnChange="ChooseFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
-        <button class="primary" disabled="@(busy || file is null || profile.Length == 0)" @onclick="Analyze">Analyze evidence →</button></div>
-        @if (analysis is not null) { <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="analysis" /> }
+        @if (SelectedProfile() is JsonNode summary) { <p class="hint">@summary["code"] · denomination @summary["denomination"] · series @summary["series"] · profile version @summary["profile_version"]</p> }
+        <label for="capture">RGB front image</label>
+        <div class="dropzone"><InputFile id="capture" OnChange="ChooseFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
+        <p>Drag &amp; drop an image here, or click to browse.<br /><small>JPEG, PNG, WebP or TIFF · max 25 MB · authorized specimens only</small></p></div>
+        @if (fileError is not null) { <div class="error" role="alert">@fileError</div> }
+        @if (file is not null)
+        {
+            <div class="file-chip"><span>@file.Name · @FormatSize(file.Size)</span><button class="quiet" @onclick="ClearFile">Remove</button></div>
+            @if (previewUrl is not null) { <img class="preview-img" src="@previewUrl" alt="Selected banknote preview" /> }
+        }
+        <button class="primary" disabled="@(busy || file is null || fileError is not null || profile.Length == 0)" @onclick="Analyze">@(busy ? "Analyzing evidence…" : "Analyze evidence →")</button></div>
+        @if (analysis is not null)
+        {
+            <div class="banner @NextAction(analysis).Css" role="status"><strong>@NextAction(analysis).Title</strong>@NextAction(analysis).Text</div>
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="analysis" />
+            <div class="panel"><h2>Verify this result</h2><p>Recompute this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
+            <button disabled="@busy" @onclick="ReplayAnalysis">Replay decision</button>
+            @if (analysisReplay is not null) { <p class="hint">Stored: @analysisReplay["stored_result"] · Replayed: @(analysisReplay["replayed_result"]?.ToString() ?? "—") · Matches: @(analysisReplay["matches"]?.ToString() ?? "—") — @analysisReplay["detail"]</p> }</div>
+        }
+        @if (sessionAnalyses.Any())
+        {
+            <div class="panel table-wrap"><h2>This session</h2><table><thead><tr><th scope="col">Result</th><th scope="col">Profile</th><th scope="col">Score</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>
+            @foreach (var row in sessionAnalyses) { <tr><td><span class="badge @BadgeClass(row["result"])">@row["result"]</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td><button class="quiet" @onclick="() => { analysis = row; analysisReplay = null; }">View</button></td></tr> }
+            </tbody></table></div>
+        }
     }
     else if (tab == "Decisions")
     {
@@ -89,9 +111,12 @@ else
     string tab = "Overview", username = "", password = "", profile = "", comment = "", approvalComment = "", outcome = "ESCALATED_TO_BRANCH";
     string? error;
     bool busy;
-    JsonNode? data, analysis, selected, replay;
+    JsonNode? data, analysis, selected, replay, analysisReplay;
     IBrowserFile? file;
+    string? fileError, previewUrl;
     List<string> profiles = [];
+    List<JsonNode> profileSummaries = [];
+    List<JsonNode> sessionAnalyses = [];
     (string Label, string Permission)[] Sections = [
         ("Overview", "dashboard:read"), ("Analyze", "decision:create"),
         ("Decisions", "decision:read"), ("Approvals", "approval:read"),
@@ -102,10 +127,10 @@ else
     string[] Outcomes = ["CONFIRMED_GENUINE", "CONFIRMED_COUNTERFEIT", "ESCALATED_TO_BRANCH", "RETURNED_FOR_RESCAN"];
     IEnumerable<JsonNode> Rows => ((data is JsonArray a ? a : data?["items"] as JsonArray) ?? []).OfType<JsonNode>();
     string Short(JsonNode? value) => value?.ToString() is string s ? s[..Math.Min(10, s.Length)] : "—";
-    async Task Run(Func<Task> action) { busy = true; error = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = null; error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
+    async Task Run(Func<Task> action) { busy = true; error = null; try { await action(); } catch (ApiException ex) when (ex.Status == System.Net.HttpStatusCode.Unauthorized) { Api.Clear(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); error = "Your session has ended. Sign in again."; } catch (Exception ex) { error = ex.Message; } finally { busy = false; } }
     async Task SignIn() => await Run(async () => { await Api.Login(username, password); password = ""; tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
     async Task TestingSignedIn() => await Run(async () => { tab = Tabs.FirstOrDefault() ?? "My account"; await Load(); });
-    async Task SignOut() => await Run(async () => { await Api.Logout(); data = analysis = selected = replay = null; });
+    async Task SignOut() => await Run(async () => { await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; sessionAnalyses.Clear(); ClearFile(); });
     async Task Switch(string value) { tab = value; selected = replay = null; await Refresh(); }
     async Task Refresh() => await Run(Load);
     async Task Load() {
@@ -115,13 +140,64 @@ else
         if (tab is "Users & access" or "My account") return;
         if (tab == "Analyze") {
             var list = await Api.Get("api/v1/registry/profiles");
-            profiles = list.AsArray().Select(p => p!["key"]!.ToString()).ToList(); profile = profiles.FirstOrDefault() ?? "";
+            profileSummaries = list.AsArray().OfType<JsonNode>().ToList();
+            profiles = profileSummaries.Select(p => p["key"]!.ToString()).ToList(); profile = profiles.FirstOrDefault() ?? "";
         } else data = await Api.Get(tab switch {
             "Overview" => "api/v1/decisions/dashboard", "Decisions" => "api/v1/decisions/", "Approvals" => "api/v1/approvals/",
             "Profiles" => "api/v1/registry/profiles", "Devices" => "api/v1/devices/", "Models" => "api/v1/models/", _ => "api/v1/audit/" });
     }
-    void ChooseFile(InputFileChangeEventArgs e) => file = e.File;
-    async Task Analyze() => await Run(async () => { if (file is null) return; await using var stream = file.OpenReadStream(25 * 1024 * 1024); analysis = await Api.Analyze(profile, stream, file.Name, file.ContentType); });
+    async Task ChooseFile(InputFileChangeEventArgs e)
+    {
+        file = null; fileError = null; previewUrl = null; analysisReplay = null;
+        var selected = e.File;
+        string[] allowed = ["image/jpeg", "image/png", "image/webp", "image/tiff"];
+        if (!allowed.Contains((selected.ContentType ?? "").ToLowerInvariant()))
+        {
+            fileError = $"Unsupported file type '{selected.ContentType}'. Use a JPEG, PNG, WebP or TIFF image.";
+            return;
+        }
+        if (selected.Size > 25 * 1024 * 1024)
+        {
+            fileError = "This file exceeds the 25 MB upload limit. Use a smaller capture.";
+            return;
+        }
+        file = selected;
+        if (selected.Size <= 8 * 1024 * 1024)
+        {
+            await using var stream = selected.OpenReadStream(8 * 1024 * 1024);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            previewUrl = $"data:{selected.ContentType};base64,{Convert.ToBase64String(memory.ToArray())}";
+        }
+    }
+    void ClearFile() { file = null; fileError = null; previewUrl = null; }
+    string FormatSize(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.0} MB" : $"{bytes / 1024.0:0} KB";
+    JsonNode? SelectedProfile() => profileSummaries.FirstOrDefault(p => p["key"]?.ToString() == profile);
+    string BadgeClass(JsonNode? value) => "st-" + (value?.ToString()?.ToLowerInvariant() ?? "unknown");
+    string Percent(JsonNode? value) => value is JsonValue v && v.TryGetValue<double>(out var number) ? number.ToString("P0") : "—";
+    (string Css, string Title, string Text) NextAction(JsonNode record)
+    {
+        var reasons = record["quality"]?["reasons"]?.AsArray().Select(r => r?.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)).ToArray() ?? [];
+        return record["result"]?.ToString() switch
+        {
+            "PASS" => ("banner-success", "Recorded as PASS.", "All mandatory evidence passed; the decision and its audit trail are stored."),
+            "REVIEW" => ("banner-info", "Supervisor review required.", "This screening result needs a qualified reviewer. Open the Decisions tab to disposition it — the original machine result stays unchanged."),
+            "SUSPECT" => ("banner-danger", "Retain the note and escalate.", "Mandatory evidence failed. Keep the note secure and hand it to a supervisor following branch procedure; do not return it to circulation."),
+            "RESCAN" => ("banner-warning", "Capture again with a better image.", reasons.Length > 0 ? $"{string.Join(" ", reasons.Take(2))} Use a flat, well-lit capture of the full note at higher resolution." : "Image quality was insufficient for verification. Use a flat, well-lit capture of the full note at higher resolution."),
+            "UNSUPPORTED" => ("banner-warning", "Design not supported.", "This currency profile is not in the approved registry. Route the note for manual inspection instead of automated screening."),
+            "DEVICE_ERROR" => ("banner-danger", "Device error.", "The capture device reported a problem. Check the connection and calibration, then try again."),
+            _ => ("banner-info", "Result recorded.", "See the evidence breakdown below.")
+        };
+    }
+    async Task Analyze() => await Run(async () => {
+        if (file is null) return;
+        await using var stream = file.OpenReadStream(25 * 1024 * 1024);
+        analysis = await Api.Analyze(profile, stream, file.Name, file.ContentType);
+        analysisReplay = null;
+        sessionAnalyses.Insert(0, analysis);
+        while (sessionAnalyses.Count > 10) sessionAnalyses.RemoveAt(sessionAnalyses.Count - 1);
+    });
+    async Task ReplayAnalysis() => await Run(async () => { if (analysis is null) return; analysisReplay = await Api.Get($"api/v1/decisions/{analysis["id"]}/replay"); });
     void Inspect(JsonNode row) { selected = row; replay = null; }
     async Task Replay() => await Run(async () => { if (selected is null) return; replay = await Api.Get($"api/v1/decisions/{selected["id"]}/replay"); });
     async Task Review() => await Run(async () => { if (selected is null) return; selected = await Api.Post($"api/v1/decisions/{selected["id"]}/review", new { outcome, comment }); await Load(); });

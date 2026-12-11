@@ -1,6 +1,6 @@
 # Operator and administrator manual
 
-Open the portal and sign in with your provisioned account. A full reload ends the portal session; sign in again. Use Analyze to select a supported design profile and upload a legally authorized RGB image. Profile selection is a declared input, not automatic denomination recognition. Multi-channel profiles require the capture API and qualified hardware.
+Open the portal and sign in with your provisioned account. A full reload ends the portal session; sign in again. Use Analyze to select a supported design profile and upload a legally authorized RGB image. The page validates file type/size before upload, shows a preview, and after analysis displays a next-action banner (based on the result and capture-quality reasons), the full evidence breakdown, a replay check, and this session's analyses. Profile selection is a declared input, not automatic denomination recognition. Multi-channel profiles require the capture API and qualified hardware.
 
 | Result | Action |
 |---|---|
