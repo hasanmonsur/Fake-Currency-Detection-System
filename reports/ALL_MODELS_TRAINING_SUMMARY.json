@@ -1,0 +1,227 @@
+{
+  "convnext_tiny": {
+    "status": "EXPERIMENTAL",
+    "onnx_max_probability_error": 3.131441017600878e-08,
+    "test": {
+      "physical_notes": 2,
+      "confusion_matrix_true_rows": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "labels": [
+        "counterfeit",
+        "genuine"
+      ],
+      "accuracy": 0.5,
+      "negative_log_likelihood": 0.8262410759925842,
+      "counterfeit_notes": 1,
+      "counterfeit_screened_genuine_at_0_99": 0,
+      "zero_error_one_sided_95_upper_bound": 0.95,
+      "commercial_passes": 0
+    },
+    "commercial_release_approved": false
+  },
+  "densenet121": {
+    "status": "EXPERIMENTAL",
+    "onnx_max_probability_error": 2.6028418698142985e-08,
+    "test": {
+      "physical_notes": 2,
+      "confusion_matrix_true_rows": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "labels": [
+        "counterfeit",
+        "genuine"
+      ],
+      "accuracy": 0.5,
+      "negative_log_likelihood": 0.6933095455169678,
+      "counterfeit_notes": 1,
+      "counterfeit_screened_genuine_at_0_99": 0,
+      "zero_error_one_sided_95_upper_bound": 0.95,
+      "commercial_passes": 0
+    },
+    "commercial_release_approved": false
+  },
+  "efficientnet_b3": {
+    "status": "EXPERIMENTAL",
+    "onnx_max_probability_error": 3.278917970472861e-08,
+    "test": {
+      "physical_notes": 2,
+      "confusion_matrix_true_rows": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "labels": [
+        "counterfeit",
+        "genuine"
+      ],
+      "accuracy": 0.5,
+      "negative_log_likelihood": 0.6931495070457458,
+      "counterfeit_notes": 1,
+      "counterfeit_screened_genuine_at_0_99": 0,
+      "zero_error_one_sided_95_upper_bound": 0.95,
+      "commercial_passes": 0
+    },
+    "commercial_release_approved": false
+  },
+  "efficientnet_v2_s": {
+    "status": "EXPERIMENTAL",
+    "onnx_max_probability_error": 3.312869517602124e-08,
+    "test": {
+      "physical_notes": 2,
+      "confusion_matrix_true_rows": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "labels": [
+        "counterfeit",
+        "genuine"
+      ],
+      "accuracy": 0.5,
+      "negative_log_likelihood": 0.6931487321853638,
+      "counterfeit_notes": 1,
+      "counterfeit_screened_genuine_at_0_99": 0,
+      "zero_error_one_sided_95_upper_bound": 0.95,
+      "commercial_passes": 0
+    },
+    "commercial_release_approved": false
+  },
+  "mobilenet_v3_small": {
+    "status": "EXPERIMENTAL",
+    "onnx_max_probability_error": 2.3857570363716718e-08,
+    "test": {
+      "physical_notes": 2,
+      "confusion_matrix_true_rows": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "labels": [
+        "counterfeit",
+        "genuine"
+      ],
+      "accuracy": 0.5,
+      "negative_log_likelihood": 0.6931474208831787,
+      "counterfeit_notes": 1,
+      "counterfeit_screened_genuine_at_0_99": 0,
+      "zero_error_one_sided_95_upper_bound": 0.95,
+      "commercial_passes": 0
+    },
+    "commercial_release_approved": false
+  },
+  "resnet18": {
+    "status": "EXPERIMENTAL",
+    "onnx_max_probability_error": 4.987836410563773e-08,
+    "test": {
+      "physical_notes": 2,
+      "confusion_matrix_true_rows": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "labels": [
+        "counterfeit",
+        "genuine"
+      ],
+      "accuracy": 0.5,
+      "negative_log_likelihood": 0.6942391395568848,
+      "counterfeit_notes": 1,
+      "counterfeit_screened_genuine_at_0_99": 0,
+      "zero_error_one_sided_95_upper_bound": 0.95,
+      "commercial_passes": 0
+    },
+    "commercial_release_approved": false
+  },
+  "resnet50": {
+    "status": "EXPERIMENTAL",
+    "onnx_max_probability_error": 1.8241391286366593e-08,
+    "test": {
+      "physical_notes": 2,
+      "confusion_matrix_true_rows": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "labels": [
+        "counterfeit",
+        "genuine"
+      ],
+      "accuracy": 0.5,
+      "negative_log_likelihood": 0.6916221976280212,
+      "counterfeit_notes": 1,
+      "counterfeit_screened_genuine_at_0_99": 0,
+      "zero_error_one_sided_95_upper_bound": 0.95,
+      "commercial_passes": 0
+    },
+    "commercial_release_approved": false
+  },
+  "mobilenet_v3_large": {
+    "status": "EXPERIMENTAL",
+    "onnx_max_probability_error": 1.9226464254007425e-08,
+    "test": {
+      "physical_notes": 2,
+      "confusion_matrix_true_rows": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "labels": [
+        "counterfeit",
+        "genuine"
+      ],
+      "accuracy": 0.5,
+      "negative_log_likelihood": 0.6931475400924683,
+      "counterfeit_notes": 1,
+      "counterfeit_screened_genuine_at_0_99": 0,
+      "zero_error_one_sided_95_upper_bound": 0.95,
+      "commercial_passes": 0
+    },
+    "commercial_release_approved": false,
+    "note": "Earlier smoke run (run-y_iuvjn0), superseded by efficientnet_b3 demo activation"
+  }
+}

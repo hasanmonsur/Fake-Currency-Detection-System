@@ -49,3 +49,22 @@ Evaluate FP32 PyTorch against FP32 ONNX on held-out inputs. Only then compare CP
 | [ONNX Runtime quantization](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html) | Calibration/accuracy checks remain necessary | Benchmark on the named target CPU and preserve independent testing |
 
 License names above describe the linked repository declarations; they are not blanket clearance of a complete commercial product or its dataset. Capture exact source versions and retained notices during the rights review. No external dataset or pretrained artifact was downloaded or automatically activated for this planning phase.
+
+## Integrated model zoo (all architectures present in code and registry)
+
+Ten architectures are integrated behind the existing trainers, ONNX runtimes, signed registry and maker-checker activation. Weights currently deployed are synthetic-smoke demos only (see `reports/ALL_MODELS_TRAINING_SUMMARY.json`, `reports/ANOMALY_PIPELINE_SMOKE.json`, `reports/PADIM_PIPELINE_SMOKE.json`); selecting among them for production requires authorized data and independent validation per design.
+
+| # | Model | Kind | Trainer | Runtime | Status in live registry |
+|---|---|---|---|---|---|
+| 1 | MobileNetV3-Large | classifier | `ml/train_screening.py` | `vision/onnx.py` | demo1 SUPERSEDED |
+| 2 | MobileNetV3-Small | classifier | `ml/train_screening.py` | `vision/onnx.py` | demo1 SUPERSEDED |
+| 3 | EfficientNetV2-S | classifier | `ml/train_screening.py` | `vision/onnx.py` | demo1 SUPERSEDED |
+| 4 | EfficientNet-B3 | classifier | `ml/train_screening.py` | `vision/onnx.py` | demo1 **ACTIVE** (demo) |
+| 5 | ResNet18 | classifier + feature backbone | `ml/train_screening.py`, `ml/train_anomaly.py`, `ml/train_padim.py` | `vision/onnx.py`, `vision/anomaly.py` | demo1 SUPERSEDED |
+| 6 | ResNet50 | classifier | `ml/train_screening.py` | `vision/onnx.py` | demo1 SUPERSEDED |
+| 7 | DenseNet121 | classifier | `ml/train_screening.py` | `vision/onnx.py` | demo1 SUPERSEDED |
+| 8 | ConvNeXt-Tiny | classifier | `ml/train_screening.py` | `vision/onnx.py` | demo1 SUPERSEDED |
+| 9 | PatchCore (MobileNetV3-Large features) | anomaly | `ml/train_anomaly.py` | `vision/anomaly.py` PatchCoreRuntime | demo1 SUPERSEDED (rollback retained) |
+| 10 | PaDiM (MobileNetV3-Large features) | anomaly | `ml/train_padim.py` | `vision/anomaly.py` PaDiMRuntime | demo1 **ACTIVE** (demo) |
+
+Batch training: `tools/train_all_screening_models.py` (all classifier architectures, per-architecture parity + locked-test metrics in its summary). Registration of trained bundles into the signed registry: `tools/register_demo_models.py` (maker-checker, one architecture ends ACTIVE). EfficientAD, SimpleNet, DRAEM and FastFlow remain future anomaly candidates (anomalib-scale implementations) and are not yet integrated.
