@@ -1,0 +1,18 @@
+{
+  "status": "PASSED",
+  "scope": "synthetic engineering smoke only",
+  "real_banknotes_used": 0,
+  "bundle_built": true,
+  "coreset_size": 147,
+  "onnx_max_feature_error": 6.439293542825908e-15,
+  "genuine_calibration_scores": [
+    0.26894180356223285,
+    0.7310640624599183
+  ],
+  "counterfeit_scores_report_only": [
+    0.9856479314840557,
+    0.9998549512959318
+  ],
+  "commercial_release_approved": false,
+  "accuracy_claim": "None: random-init backbone and synthetic patterns cannot validate anomaly detection"
+}

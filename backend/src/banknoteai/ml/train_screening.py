@@ -64,15 +64,27 @@ def image_tensor(path: Path, size: int = 224):
 
 def make_model(architecture: str):
     import torch
-    from torchvision.models import efficientnet_v2_s, mobilenet_v3_large
+    from torchvision.models import (
+        efficientnet_v2_s,
+        mobilenet_v3_large,
+        mobilenet_v3_small,
+        resnet18,
+    )
 
     if architecture == "mobilenet_v3_large":
         model = mobilenet_v3_large(weights=None)
+        model.classifier[-1] = torch.nn.Linear(model.classifier[-1].in_features, len(LABELS))
+    elif architecture == "mobilenet_v3_small":
+        model = mobilenet_v3_small(weights=None)
+        model.classifier[-1] = torch.nn.Linear(model.classifier[-1].in_features, len(LABELS))
     elif architecture == "efficientnet_v2_s":
         model = efficientnet_v2_s(weights=None)
+        model.classifier[-1] = torch.nn.Linear(model.classifier[-1].in_features, len(LABELS))
+    elif architecture == "resnet18":
+        model = resnet18(weights=None)
+        model.fc = torch.nn.Linear(model.fc.in_features, len(LABELS))
     else:
         raise ValueError("unsupported architecture")
-    model.classifier[-1] = torch.nn.Linear(model.classifier[-1].in_features, len(LABELS))
     return model
 
 
@@ -297,7 +309,12 @@ def main():
     parser.add_argument("--profile", required=True)
     parser.add_argument(
         "--architecture",
-        choices=["mobilenet_v3_large", "efficientnet_v2_s"],
+        choices=[
+            "mobilenet_v3_large",
+            "mobilenet_v3_small",
+            "efficientnet_v2_s",
+            "resnet18",
+        ],
         default="mobilenet_v3_large",
     )
     parser.add_argument("--initial-weights", type=Path)
