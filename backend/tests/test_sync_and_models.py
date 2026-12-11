@@ -106,3 +106,65 @@ def test_signed_model_registration_requires_distinct_checker(client):
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "ACTIVE"
     assert client.get("/api/v1/audit/verify").json()["ok"]
+
+
+def test_model_suspend_and_reactivation_lifecycle(client):
+    authenticated(client)
+    key = generate_signing_keypair()
+    client.app.state.settings.pinned_model_public_keys = [key.public_pem().decode()]
+    client.post(
+        "/api/v1/users/",
+        json={
+            "username": "checker",
+            "email": "checker@example.test",
+            "password": "checker-password-123",
+            "must_change_password": False,
+            "role": "ADMIN",
+        },
+    ).raise_for_status()
+    artifact = b"unit-test-artifact-not-a-trained-model"
+    manifest = {
+        "name": "test-suspendable",
+        "version": "1",
+        "kind": "classifier",
+        "artifact_sha256": sha256_hex(artifact),
+    }
+    signature = sign_bytes(key.private_key_pem, canonical_manifest_bytes(manifest))
+    files = {
+        "manifest": ("manifest.json", json.dumps(manifest).encode(), "application/json"),
+        "artifact": ("test.onnx", artifact, "application/octet-stream"),
+    }
+    created = client.post(
+        "/api/v1/models/register?signature=" + quote(signature, safe=""), files=files
+    )
+    assert created.status_code == 201, created.text
+    mid = created.json()["id"]
+
+    checker_token = client.post(
+        "/api/v1/auth/login", json={"username": "checker", "password": "checker-password-123"}
+    ).json()["access_token"]
+    maker_headers = dict(client.headers)
+    client.headers["Authorization"] = f"Bearer {checker_token}"
+    assert client.post(f"/api/v1/models/activate/{mid}").json()["status"] == "ACTIVE"
+
+    # Maker (admin) suspends immediately; suspending again is rejected.
+    client.headers.update(maker_headers)
+    suspended = client.post(f"/api/v1/models/{mid}/suspend")
+    assert suspended.status_code == 200, suspended.text
+    assert suspended.json()["status"] == "SUSPENDED"
+    assert client.post(f"/api/v1/models/{mid}/suspend").status_code == 400
+    assert client.get("/api/v1/models/active/classifier").json() is None
+
+    # Maker proposes reactivation; the maker cannot approve their own proposal.
+    proposed = client.post(f"/api/v1/models/{mid}/propose-activation")
+    assert proposed.status_code == 202, proposed.text
+    assert client.post(f"/api/v1/models/activate/{mid}").status_code == 400
+    duplicate = client.post(f"/api/v1/models/{mid}/propose-activation")
+    assert duplicate.status_code == 400
+
+    # Checker approves -> ACTIVE again; full chain still verifies.
+    client.headers["Authorization"] = f"Bearer {checker_token}"
+    reactivated = client.post(f"/api/v1/models/activate/{mid}")
+    assert reactivated.status_code == 200, reactivated.text
+    assert reactivated.json()["status"] == "ACTIVE"
+    assert client.get("/api/v1/audit/verify").json()["ok"]

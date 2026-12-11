@@ -268,6 +268,83 @@ class ModelService:
             return previous
 
     # ------------------------------------------------------------------
+    def suspend(self, *, model_id: str, actor: Any) -> ModelVersion:
+        """Immediately suspend the ACTIVE model of its kind (fail-closed stop).
+
+        Suspension is the incident response path: one administrator can stop a
+        deployed model instantly (audited). Reactivation always requires a
+        fresh checker approval via :meth:`propose_activation`.
+        """
+        if actor.role != "ADMIN":
+            raise NotAuthorizedError("only administrators may suspend models")
+        with self.uow_factory() as uow:
+            model = uow.models.get(model_id)
+            if model is None:
+                raise PolicyViolation("model not found")
+            if model.status != "ACTIVE":
+                raise PolicyViolation(
+                    f"only an ACTIVE model can be suspended (current status: {model.status})"
+                )
+            uow.models.suspend(model)
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="model.suspended",
+                resource_type="model_version",
+                resource_id=model.id,
+                payload={"name": model.name, "version": model.version, "kind": model.kind},
+            )
+            uow.commit()
+            return model
+
+    def propose_activation(self, *, model_id: str, actor: Any) -> ApprovalRequest:
+        """Queue a checker decision to (re)activate a SUSPENDED/SUPERSEDED model."""
+        if actor.role != "ADMIN":
+            raise NotAuthorizedError("only administrators may propose model activation")
+        with self.uow_factory() as uow:
+            model = uow.models.get(model_id)
+            if model is None:
+                raise PolicyViolation("model not found")
+            if model.status == "ACTIVE":
+                raise PolicyViolation("model is already active")
+            if model.status == "REGISTERED":
+                raise PolicyViolation(
+                    "registered models already have a pending activation from registration; approve it instead"
+                )
+            self.verify_for_activation(model)
+            pending = [
+                a for a in uow.approvals.pending_for("model.activate") if a.resource_id == model.id
+            ]
+            if pending:
+                raise PolicyViolation(f"activation already proposed ({pending[0].id})")
+            approval = uow.approvals.add(
+                ApprovalRequest(
+                    kind="model.activate",
+                    resource_type="model_version",
+                    resource_id=model.id,
+                    payload={"model_id": model.id, "name": model.name, "version": model.version},
+                    status="PENDING",
+                    maker_id=actor.id,
+                )
+            )
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="model.activation_proposed",
+                resource_type="model_version",
+                resource_id=model.id,
+                payload={
+                    "name": model.name,
+                    "version": model.version,
+                    "kind": model.kind,
+                    "previous_status": model.status,
+                    "approval_id": approval.id,
+                },
+            )
+            uow.commit()
+            return approval
+
+    # ------------------------------------------------------------------
     def list(self, kind: str | None = None) -> Sequence[ModelVersion]:
         with self.uow_factory() as uow:
             models = uow.models.list()

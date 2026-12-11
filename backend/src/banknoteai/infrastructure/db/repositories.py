@@ -405,6 +405,10 @@ class ModelVersionRepository:
         model.activated_by = actor_id
         self.session.flush()
 
+    def suspend(self, model: ModelVersion) -> None:
+        model.status = "SUSPENDED"
+        self.session.flush()
+
     def previous_active(self, kind: str) -> ModelVersion | None:
         return self.session.scalar(
             select(ModelVersion)

@@ -1,0 +1,156 @@
+# Training AI models on Bangladeshi currency — operator guide
+
+This guide describes the exact path from authorized BDT specimens to a deployed,
+signed model in BankNoteAI. It assumes the PLAN.md gates: **no step creates or
+reproduces counterfeit notes**, and no accuracy is claimed without independent
+test evidence on physical-note-disjoint data.
+
+## 0. Prerequisites (non-negotiable)
+
+- Specimens obtained through lawful channels (Bangladesh Bank / authorized
+  laboratory custody chain). Record custody documents before capturing anything.
+- A registered BDT profile first (Profiles page → *Propose a profile change* →
+  checker approval): real feature geometry/channels/policy signed off from
+  issuer/vendor specifications. Without an approved profile key, manifests
+  cannot bind to it and training outputs cannot activate.
+- A capture rig whose output you can inventory: flatbed/scanner or the
+  qualified multisensor device (see HARDWARE_INTEGRATION.md). Record
+  `device_id` and `calibration_id` for every batch.
+
+## 1. Capture protocol
+
+- One physical note = one `physical_note_id`. Multiple views/sides/channels of
+  the same note **must share** that id (the dataset audit rejects leakage).
+- Capture variation deliberately: both sides, all profile channels, lighting,
+  wear/soil states, devices/sites if multiple will be deployed.
+- Counterfeit specimens only from law enforcement / authorized lab holdings,
+  with independent label adjudication (who confirmed, by what reference).
+- Keep source/physical-note identifiers out of model-visible filenames where
+  they could leak (filenames below are renamed by the scaffold inventory only
+  via the `__view` convention; store the custody mapping separately).
+
+## 2. Organize files and scaffold the manifest
+
+Recommended layout (folder names drive defaults):
+
+```text
+captures/
+  genuine/            # or counterfeit/ , unknown/ , non_note/
+    <note_id>__front_rgb.jpg
+    <note_id>__back_rgb.jpg
+    <note_id>__front_uv.jpg
+```
+
+`tools/scaffold_bd_dataset.py` inventories the tree, hashes every file, infers
+authenticity/side/channel, assigns grouped splits, and emits a schema-valid
+manifest skeleton:
+
+```powershell
+python tools/scaffold_bd_dataset.py `
+  --root path/to/captures --out path/to/manifest.json `
+  --dataset-id BDT-100-2023-V1 --profile-key BDT:100:2023 `
+  --source-id bb-lab --owner "<custody owner>" `
+  --license-name "<custody/license name>" --license-reference "<document ref>" `
+  --device-id rig-01 --calibration-id cal-2026-01 `
+  --acquisition-id batch-001 --group-seed bd-100-v1
+```
+
+Then, by hand and with independent review:
+
+- set `label_reference` + `label_reviewer` on every genuine/counterfeit sample,
+- set source `commercial_use_authorized` / `authorization_reference` only when
+  the custody documents actually say so,
+- move misclassified files (authenticity `unknown` is honest; guessing is not).
+
+Split assignment: explicit `train/calibration/validation/test` folders win;
+otherwise the deterministic grouped split (70/10/10/10 by physical note) applies.
+**Never change `--group-seed` after the test partition is locked.**
+
+## 3. Audit before training (hard gate)
+
+```powershell
+python -c "import json,sys; sys.path.insert(0,'backend/src'); from pathlib import Path; from banknoteai.ml.dataset import DatasetManifest, audit_dataset; m=DatasetManifest.model_validate_json(Path('path/to/manifest.json').read_bytes()); print(json.dumps(audit_dataset(m, Path('path/to/captures')), indent=2))"
+```
+
+Fix every `errors` entry (hash mismatches, partition leakage, conflicting
+labels, derivative lineage) and every `eligibility_issues` item (each split
+needs samples; trainers additionally require both classes per split for the
+classifier). The trainers re-run this audit and refuse ineligible datasets.
+Remember: metadata checks prove file integrity and bookkeeping — never
+authenticity, rights, or performance.
+
+## 4. Train a classifier (denomination/design + screening)
+
+Single architecture (8 supported: `mobilenet_v3_large`, `mobilenet_v3_small`,
+`efficientnet_v2_s`, `efficientnet_b3`, `resnet18`, `resnet50`, `densenet121`,
+`convnext_tiny`):
+
+```powershell
+$env:PYTHONPATH="backend/src"
+python -m banknoteai.ml.train_screening path/to/manifest.json path/to/captures out/bdt100-b3 `
+  --profile BDT:100:2023 --architecture efficientnet_b3 --epochs 30 --batch-size 16
+```
+
+All architectures + per-architecture metrics summary:
+
+```powershell
+python tools/train_all_screening_models.py --manifest path/to/manifest.json \
+  --root path/to/captures --output-root out/bdt100-all --profile BDT:100:2023 --epochs 30
+```
+
+Each run freezes checkpoint selection on validation, temperature-calibrates on
+the calibration partition, exports ONNX, verifies torch↔ONNX parity, and only
+then touches the locked test partition once. Read `report.json` — including the
+counterfeit screened-genuine count and its one-sided 95% bound
+(`1 - 0.05^(1/n)`; claiming ≤0.1% false-accept needs ≥2,995 independent
+counterfeit notes with zero false accepts).
+
+## 5. Train anomaly models (genuine-only)
+
+```powershell
+python -m banknoteai.ml.train_anomaly path/to/manifest.json path/to/captures out/bdt100-patchcore `
+  --profile BDT:100:2023 --architecture mobilenet_v3_large --coreset-size 4000
+python -m banknoteai.ml.train_padim path/to/manifest.json path/to/captures out/bdt100-padim `
+  --profile BDT:100:2023 --architecture resnet18 --feature-dim 128
+```
+
+PatchCore/PaDiM learn from genuine captures only; counterfeit samples are
+scored for the report. Anomalous ≠ counterfeit: worn genuine notes must be in
+validation so the operating point separates wear from suspicious evidence.
+
+## 6. Register, approve, activate
+
+1. Generate a signing keypair **outside the repo** and pin the public key on
+   the API (`BNAI_PINNED_MODEL_PUBLIC_KEYS`); never commit private keys.
+2. Sign the canonical manifest (includes `artifact_sha256`, `profile_key`,
+   runtime config, expiry). The portal Models page (*Register a signed model
+   bundle*) or `tools/register_demo_models.py --profile-key BDT:100:2023`
+   submits it; registration re-verifies signature, digest, lifecycle and
+   profile binding.
+3. A **different** administrator approves activation (Approvals page or the
+   model's *Approve & activate* button). Maker-checker is enforced server-side.
+4. Verify in Analyze: classifier/anomaly evidence rows appear with the new
+   model's outputs; decisions remain evidence-gated (missing mandatory
+   channels still block PASS).
+
+## 7. Operate: suspend, rollback, revalidate
+
+- **Suspend** (Models page, immediate, audited): stops a deployed model of
+  that kind instantly — evidence falls back to UNAVAILABLE, decision engine
+  escalates instead of passing notes. Use first in any incident.
+- **Propose activation** (Models page): queues checker approval to restore a
+  suspended/superseded bundle after investigation (signature, digest, expiry
+  and profile binding are re-verified at proposal and again at activation).
+- **Rollback** (Models page): restores the previously active model of a kind.
+- New counterfeit families, new designs, or drift metrics ⇒ revalidate on a
+  fresh independent set; never retrain-and-autoactivate.
+
+## Common failure modes
+
+| Symptom | Likely cause |
+|---|---|
+| `dataset is not eligible` | audit errors (leakage, missing labels, empty split) — fix data, not code |
+| Classifier always INCONCLUSIVE | expected label missing from model outputs, or confidence below profile threshold — check label set vs profile |
+| Anomaly scores all ≈ same | too few genuine training notes for the feature dimension (Gaussians/coreset underdetermined) — collect more genuine notes or reduce feature dim |
+| Parity check fails | preprocessing mismatch between trainer and runtime — keep letterbox + normalization identical to manifest |
+| Activation rejected | signature/digest/expiry/profile binding failure — re-sign the exact canonical manifest bytes |

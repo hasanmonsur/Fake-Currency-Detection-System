@@ -29,5 +29,6 @@
 .st-approved,.st-active,.st-ok{background:#dcefe0;color:#1e6b34}
 .st-rejected,.st-error{background:#fbe3dd;color:#9c3324}
 .st-superseded,.st-rolled_back,.st-offline{background:#eceff1;color:#546e7a}
+.st-suspended{background:#fdf0d5;color:#8a5a00}
 .st-degraded{background:#fdf0d5;color:#8a5a00}
 .details-actions{text-align:right;margin-bottom:8px}

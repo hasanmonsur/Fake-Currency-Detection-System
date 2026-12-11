@@ -224,7 +224,11 @@ else
             <option value="">All kinds</option><option value="classifier">Classifier</option><option value="anomaly">Anomaly</option><option value="research_screening">Research screening</option>
         </select></div></div></div>
         <div class="panel table-wrap"><h2>@L("Model versions")</h2><table><thead><tr><th scope="col">@L("Model")</th><th scope="col">@L("Kind")</th><th scope="col">@L("Status")</th><th scope="col">@L("Registered")</th><th scope="col">@L("Activated")</th><th scope="col">@L("Signing key")</th><th scope="col"></th></tr></thead><tbody>
-        @foreach (var row in FilteredModels()) { <tr><td><strong>@row["name"]</strong><br /><small class="hint">version @row["version"]</small></td><td>@row["kind"]</td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span></td><td>@FmtDate(row["created_at"])</td><td>@FmtDate(row["activated_at"])</td><td><span class="mono" title="@row["signing_key_id"]">@Short(row["signing_key_id"])</span></td><td>@if (row["status"]?.ToString() == "REGISTERED" && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }</td></tr> }
+        @foreach (var row in FilteredModels()) { <tr><td><strong>@row["name"]</strong><br /><small class="hint">version @row["version"]</small></td><td>@row["kind"]</td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span></td><td>@FmtDate(row["created_at"])</td><td>@FmtDate(row["activated_at"])</td><td><span class="mono" title="@row["signing_key_id"]">@Short(row["signing_key_id"])</span></td><td>
+            @if (row["status"]?.ToString() == "ACTIVE" && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => SuspendModelRow(row)">Suspend</button> }
+            @if ((row["status"]?.ToString() is "SUSPENDED" or "SUPERSEDED") && Api.Can("model:write")) { <button disabled="@busy" @onclick="() => ProposeActivationRow(row)">Propose activation</button> }
+            @if (pendingActivations.Contains(Text(row["id"])) && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }
+            </td></tr> }
         </tbody></table>@if (!FilteredModels().Any()) { <p class="empty">No model versions match this filter.</p> }</div>
     }
     else if (tab == "Audit")
@@ -452,6 +456,7 @@ else
     string[] Tabs => NavGroups.SelectMany(g => g.Items).Select(i => i.Label).ToArray();
     int pendingApprovals;
     int deadLetterCount;
+    HashSet<string> pendingActivations = [];
     string[] Outcomes = ["CONFIRMED_GENUINE", "CONFIRMED_COUNTERFEIT", "ESCALATED_TO_BRANCH", "RETURNED_FOR_RESCAN"];
     IEnumerable<JsonNode> Rows => ((data is JsonArray a ? a : data?["items"] as JsonArray) ?? []).OfType<JsonNode>();
     string Short(JsonNode? value) => value?.ToString() is string s ? s[..Math.Min(10, s.Length)] : "—";
@@ -468,9 +473,15 @@ else
         try {
             if (Api.Can("approval:read")) {
                 var approvals = await Api.Get("api/v1/approvals/");
-                pendingApprovals = approvals.AsArray().Count(a => a?["status"]?.ToString() == "PENDING");
+                var list = approvals.AsArray();
+                pendingApprovals = list.Count(a => a?["status"]?.ToString() == "PENDING");
+                pendingActivations = list
+                    .Where(a => a?["status"]?.ToString() == "PENDING" && a?["kind"]?.ToString() == "model.activate")
+                    .Select(a => a?["resource_id"]?.ToString() ?? "")
+                    .Where(id => id.Length > 0)
+                    .ToHashSet();
             }
-        } catch { pendingApprovals = 0; }
+        } catch { pendingApprovals = 0; pendingActivations = []; }
         try {
             if (Api.Can("sync:run")) {
                 var dead = await Api.Get("api/v1/sync/dead-letter?limit=100");
@@ -709,8 +720,18 @@ else
         await Load();
     });
     async Task ActivateModel(JsonNode row) => await Run(async () => {
-        await Api.Post($"api/v1/models/activate/{row["id"]}", new { });
+        await Api.Post($"api/v1/models/activate/{Text(row["id"])}", new { });
         notice = $"Model {row["name"]} {row["version"]} activated.";
+        await Load();
+    });
+    async Task SuspendModelRow(JsonNode row) => await Run(async () => {
+        await Api.Post($"api/v1/models/{Text(row["id"])}/suspend", new { });
+        notice = $"Model {row["name"]} suspended. No {row["kind"]} model is active until another is approved — evidence for that kind now escalates instead of passing.";
+        await Load();
+    });
+    async Task ProposeActivationRow(JsonNode row) => await Run(async () => {
+        await Api.Post($"api/v1/models/{Text(row["id"])}/propose-activation", new { });
+        notice = "Activation proposed — a different administrator must approve it (Approvals page or the button here).";
         await Load();
     });
     async Task RollbackModel(string kind) => await Run(async () => {

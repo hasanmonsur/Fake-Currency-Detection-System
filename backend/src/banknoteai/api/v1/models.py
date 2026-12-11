@@ -13,7 +13,7 @@ from ..deps import (
     model_service,
     require_permission,
 )
-from .schemas import ModelVersionResponse
+from .schemas import ApprovalRequestResponse, ModelVersionResponse
 
 router = APIRouter()
 
@@ -87,6 +87,51 @@ def rollback_model(
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return _to_response(previous)
+
+
+@router.post(
+    "/{model_id}/suspend",
+    response_model=ModelVersionResponse,
+    summary="Suspend the active model immediately (audited, fail-closed)",
+)
+def suspend_model(
+    model_id: str,
+    model: Annotated[ModelService, Depends(model_service)] = None,
+    actor: Annotated[Any, Depends(require_permission("model:activate"))] = None,
+) -> ModelVersionResponse:
+    try:
+        return _to_response(model.suspend(model_id=model_id, actor=actor))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{model_id}/propose-activation",
+    response_model=ApprovalRequestResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Propose (re)activation of a suspended/superseded model for checker approval",
+)
+def propose_activation(
+    model_id: str,
+    model: Annotated[ModelService, Depends(model_service)] = None,
+    actor: Annotated[Any, Depends(require_permission("model:write"))] = None,
+) -> ApprovalRequestResponse:
+    try:
+        approval = model.propose_activation(model_id=model_id, actor=actor)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ApprovalRequestResponse(
+        id=approval.id,
+        kind=approval.kind,
+        resource_type=approval.resource_type,
+        resource_id=approval.resource_id,
+        status=approval.status,
+        maker_id=approval.maker_id,
+        checker_id=approval.checker_id,
+        comment=approval.comment,
+        decided_at=approval.decided_at,
+        created_at=approval.created_at,
+    )
 
 
 @router.get("/", response_model=list[ModelVersionResponse], summary="List model versions")
