@@ -468,6 +468,25 @@ class OutboxRepository:
             or 0
         )
 
+    def get(self, message_id: str) -> OutboxMessage | None:
+        return self.session.get(OutboxMessage, message_id)
+
+    def dead_letter(self, limit: int = 50) -> Sequence[OutboxMessage]:
+        return self.session.scalars(
+            select(OutboxMessage)
+            .where(OutboxMessage.status == "DEAD")
+            .order_by(OutboxMessage.created_at)
+            .limit(limit)
+        ).all()
+
+    def requeue(self, message: OutboxMessage) -> None:
+        """Return a dead message to the retry queue with a fresh attempt budget."""
+        message.status = "PENDING"
+        message.attempts = 0
+        message.next_attempt_at = None
+        message.last_error = None
+        self.session.flush()
+
 
 __all__ = [
     "ApprovalRepository",

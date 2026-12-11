@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
+from ..domain.errors import NotAuthorizedError, PolicyViolation
 from .ports import UnitOfWork
 
 UowFactory = Callable[[], UnitOfWork]
@@ -61,3 +62,37 @@ class SyncService:
                     published += 1
             uow.commit()
         return {"published": published, "failed": failed}
+
+    # ------------------------------------------------------------------
+    def dead_letter(self, *, actor: Any, limit: int = 50) -> Sequence[Any]:
+        if actor.role not in ("ADMIN", "SUPERVISOR", "AUDITOR", "SERVICE"):
+            raise NotAuthorizedError("insufficient role to inspect the dead-letter queue")
+        with self.uow_factory() as uow:
+            return uow.outbox.dead_letter(limit)
+
+    def requeue(self, *, message_id: str, actor: Any) -> Any:
+        if actor.role not in ("ADMIN", "SERVICE"):
+            raise NotAuthorizedError("only administrators or the sync service may requeue messages")
+        with self.uow_factory() as uow:
+            message = uow.outbox.get(message_id)
+            if message is None:
+                raise PolicyViolation("outbox message not found")
+            if message.status != "DEAD":
+                raise PolicyViolation(
+                    f"outbox message is {message.status}; only DEAD messages can be requeued"
+                )
+            uow.outbox.requeue(message)
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="sync.dead_letter_requeued",
+                resource_type="outbox_message",
+                resource_id=message.id,
+                payload={
+                    "idempotency_key": message.idempotency_key,
+                    "aggregate_type": message.aggregate_type,
+                    "aggregate_id": message.aggregate_id,
+                },
+            )
+            uow.commit()
+            return message

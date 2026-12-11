@@ -172,3 +172,43 @@ def test_legacy_decision_without_context_is_not_replayable(client):
     body = client.get(f"/api/v1/decisions/{legacy_id}/replay").json()
     assert body["replayable"] is False
     assert body["matches"] is None
+
+
+def test_dead_letter_listing_and_requeue(client):
+    bootstrap(client)
+    client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+    created = client.post(
+        "/api/v1/decisions/analyze?profile_key=UNKNOWN",
+        files={"file": ("note.png", _solid_png(), "image/png")},
+    )
+    assert created.status_code == 201, created.text
+
+    factory = client.app.state.session_factory
+    with factory() as session:
+        from sqlalchemy import select
+
+        from banknoteai.infrastructure.db.models import OutboxMessage
+
+        message = session.scalars(select(OutboxMessage)).first()
+        assert message is not None and message.status == "PENDING"
+        message.status = "DEAD"
+        message.attempts = 12
+        message.last_error = "central unreachable"
+        session.commit()
+        message_id = message.id
+
+    listed = client.get("/api/v1/sync/dead-letter")
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert [item["id"] for item in items] == [message_id]
+    assert items[0]["status"] == "DEAD"
+    assert items[0]["last_error"] == "central unreachable"
+    assert "payload" not in items[0]
+
+    requeued = client.post(f"/api/v1/sync/dead-letter/{message_id}/requeue")
+    assert requeued.status_code == 200, requeued.text
+    assert requeued.json()["status"] == "PENDING"
+    assert requeued.json()["attempts"] == 0
+
+    again = client.post(f"/api/v1/sync/dead-letter/{message_id}/requeue")
+    assert again.status_code == 400, again.text

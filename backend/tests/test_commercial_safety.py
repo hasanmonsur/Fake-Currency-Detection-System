@@ -271,3 +271,46 @@ def test_decision_context_and_evidence_round_trip():
         metrics={"a": 1},
     )
     assert Evidence.from_dict(ev.to_dict()) == ev
+
+
+def test_dead_letter_requeue_requires_admin_or_service(tmp_path):
+    from sqlalchemy import create_engine
+
+    from banknoteai.application.sync import SyncService
+    from banknoteai.domain.errors import NotAuthorizedError
+    from banknoteai.infrastructure.db.base import Base
+    from banknoteai.infrastructure.db.models import OutboxMessage
+    from banknoteai.infrastructure.db.session import create_session_factory
+    from banknoteai.infrastructure.db.uow import SqlUnitOfWork
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'sync.db'}")
+    Base.metadata.create_all(engine)
+    factory = create_session_factory(engine)
+    with factory() as session:
+        message = OutboxMessage(
+            aggregate_type="decision",
+            aggregate_id="d1",
+            idempotency_key="decision:d1",
+            payload={"type": "decision.created"},
+            status="DEAD",
+            attempts=3,
+            last_error="boom",
+        )
+        session.add(message)
+        session.flush()
+        message_id = message.id
+        session.commit()
+
+    service = SyncService(lambda: SqlUnitOfWork(factory), max_attempts=3)
+    operator = SimpleNamespace(username="op", role="OPERATOR")
+    with pytest.raises(NotAuthorizedError):
+        service.dead_letter(actor=operator)
+    with pytest.raises(NotAuthorizedError):
+        service.requeue(message_id=message_id, actor=operator)
+
+    admin = SimpleNamespace(username="root", role="ADMIN")
+    assert service.dead_letter(actor=admin)[0].id == message_id
+    requeued = service.requeue(message_id=message_id, actor=admin)
+    assert requeued.status == "PENDING"
+    assert requeued.attempts == 0
+    assert requeued.last_error is None

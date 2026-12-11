@@ -243,6 +243,23 @@ class SyncResponse(BaseModel):
     failed: int
 
 
+class DeadLetterMessageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    aggregate_type: str
+    aggregate_id: str
+    idempotency_key: str
+    status: str
+    attempts: int
+    last_error: str | None
+    created_at: datetime
+
+
+class DeadLetterListResponse(BaseModel):
+    items: list[DeadLetterMessageResponse]
+    limit: int
+
+
 class ProfileListItem(BaseModel):
     key: str
     code: str

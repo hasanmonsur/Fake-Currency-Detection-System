@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from ..deps import SyncService, require_permission, sync_service
-from .schemas import SyncResponse
+from .schemas import DeadLetterListResponse, DeadLetterMessageResponse, SyncResponse
 
 router = APIRouter()
 
@@ -56,6 +56,46 @@ def receive_event(
         )
         uow.commit()
     return {"accepted": True, "duplicate": False}
+
+
+@router.get(
+    "/dead-letter",
+    response_model=DeadLetterListResponse,
+    summary="List outbox messages that exhausted their retry budget",
+)
+def list_dead_letter(
+    sync: Annotated[SyncService, Depends(sync_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:read"))],
+    limit: int = Query(50, ge=1, le=200),
+) -> DeadLetterListResponse:
+    try:
+        messages = sync.dead_letter(actor=actor, limit=limit)
+    except Exception as exc:
+        raise HTTPException(status_code=403, detail="insufficient role") from exc
+    return DeadLetterListResponse(
+        items=[DeadLetterMessageResponse.model_validate(m) for m in messages],
+        limit=limit,
+    )
+
+
+@router.post(
+    "/dead-letter/{message_id}/requeue",
+    response_model=DeadLetterMessageResponse,
+    summary="Return a dead-lettered outbox message to the retry queue",
+)
+def requeue_dead_letter(
+    sync: Annotated[SyncService, Depends(sync_service)],
+    actor: Annotated[Any, Depends(require_permission("sync:run"))],
+    message_id: str,
+) -> DeadLetterMessageResponse:
+    try:
+        message = sync.requeue(message_id=message_id, actor=actor)
+    except Exception as exc:
+        from ...domain.errors import NotAuthorizedError
+
+        status_code = 403 if isinstance(exc, NotAuthorizedError) else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return DeadLetterMessageResponse.model_validate(message)
 
 
 @router.post(
