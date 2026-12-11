@@ -15,15 +15,15 @@
     {
         <button class="nav @(tab == item.Label ? "selected" : "")" @onclick="() => Switch(item.Label)">
             <span class="nav-icon" aria-hidden="true">@((MarkupString)item.Icon)</span>
-            <span class="nav-label">@item.Label</span>
+            <span class="nav-label">@L(item.Label)</span>
             @if (item.Label == "Approvals" && pendingApprovals > 0) { <span class="nav-badge" title="@pendingApprovals pending approval(s)">@pendingApprovals</span> }
             @if (item.Label == "Sync" && deadLetterCount > 0) { <span class="nav-badge nav-badge-warn" title="@deadLetterCount dead-lettered message(s)">@deadLetterCount</span> }
         </button>
     }
 }
 <div class="aside-bottom">● Development environment<p>Evidence-led decisions.<br />Human oversight.</p></div></aside>
-<main><header><span>Workspace / @tab</span><div>@(Api.Username ?? "Secure access") @if (Api.SignedIn) { <button class="quiet" @onclick="SignOut">Sign out</button> }</div></header>
-<section class="content"><p class="eyebrow">BANKNOTE AUTHENTICATION PLATFORM</p><h1>@(Api.SignedIn ? tab : "Welcome to your counter.")</h1>
+<main><header><span>@L("Workspace") / @(Api.SignedIn ? L(tab) : "")</span><div><button class="quiet" @onclick="ToggleLang">@(lang == "bn" ? "English" : "বাংলা")</button> @(Api.Username ?? L("Secure access")) @if (Api.SignedIn) { <button class="quiet" @onclick="SignOut">@L("Sign out")</button> }</div></header>
+<section class="content"><p class="eyebrow">BANKNOTE AUTHENTICATION PLATFORM</p><h1>@(Api.SignedIn ? L(tab) : L("Welcome to your counter."))</h1>
 <p class="sub">Capture evidence, inspect results and keep every decision accountable.</p>
 <div class="notice" role="status">Research screening only · Commercial authentication is unavailable pending hardware qualification and independent model validation. Results require qualified review.</div>
 @if (error is not null) { <div class="error" role="alert">@error</div> }
@@ -31,40 +31,41 @@
 @if (!Api.SignedIn)
 {
     <form class="panel login" @onsubmit="SignIn" @onsubmit:preventDefault>
-    <h2>Sign in</h2><p>Use an account provisioned by your administrator.</p>
-    <label for="username">Username</label><input id="username" autocomplete="username" @bind="username" required />
-    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" @bind="password" required />
-    <button class="primary" type="submit" disabled="@busy">@(busy ? "Signing in…" : "Continue to workspace →")</button></form>
+    <h2>@L("Sign in")</h2><p>Use an account provisioned by your administrator.</p>
+    <label for="username">@L("Username")</label><input id="username" autocomplete="username" @bind="username" required />
+    <label for="password">@L("Password")</label><input id="password" type="password" autocomplete="current-password" @bind="password" required />
+    <button class="primary" type="submit" disabled="@busy">@(busy ? L("Signing in…") : L("Continue to workspace →"))</button></form>
     <BankNoteAI.Portal.Components.Administration.TestingLogins OnSignedIn="TestingSignedIn" />
 }
 else
 {
-    <div class="toolbar"><span>@Api.Role · @Api.Username</span><button @onclick="Refresh" disabled="@busy">@(busy ? "Loading…" : "Refresh")</button></div>
+    <div class="toolbar"><span>@Api.Role · @Api.Username</span><button @onclick="Refresh" disabled="@busy">@(busy ? L("Loading…") : L("Refresh"))</button></div>
     @if (tab == "Overview")
     {
-        <div class="panel table-wrap"><h2>Decision activity · last 24 hours</h2><table><thead><tr><th scope="col">Verdict</th><th scope="col">Decisions</th></tr></thead><tbody>@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
+        <div class="panel table-wrap"><h2>@L("Decision activity · last 24 hours")</h2><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Decisions")</th></tr></thead><tbody>@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
         { <tr><td><span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result)</span></td><td>@(data?["counts"]?[result]?.ToString() ?? "0")</td></tr> }</tbody></table></div>
-        <div class="panel"><h2>Keep the evidence complete.</h2><p>A decision depends on the configured mandatory features and capture channels. Missing evidence requires review or another capture.</p><p>Pending synchronization: <b>@(data?["pending_sync"]?.ToString() ?? "—")</b></p></div>
+        <div class="panel"><h2>@L("Keep the evidence complete.")</h2><p>A decision depends on the configured mandatory features and capture channels. Missing evidence requires review or another capture.</p><p>@L("Pending synchronization:") <b>@(data?["pending_sync"]?.ToString() ?? "—")</b></p></div>
         <div class="metrics">
-            <div class="panel metric-tile"><strong>@pendingApprovals</strong><small>Pending approvals</small></div>
-            <div class="panel metric-tile"><strong>@deadLetterCount</strong><small>Dead-letter messages</small></div>
-            <div class="panel metric-tile"><strong>@ShortModel(classifierModel)</strong><small>Active classifier model</small></div>
-            <div class="panel metric-tile"><strong>@ShortModel(anomalyModel)</strong><small>Active anomaly model</small></div>
+            <div class="panel metric-tile"><strong>@pendingApprovals</strong><small>@L("Pending approvals")</small></div>
+            <div class="panel metric-tile"><strong>@deadLetterCount</strong><small>@L("Dead-letter messages")</small></div>
+            <div class="panel metric-tile"><strong>@ShortModel(classifierModel)</strong><small>@L("Active classifier model")</small></div>
+            <div class="panel metric-tile"><strong>@ShortModel(anomalyModel)</strong><small>@L("Active anomaly model")</small></div>
         </div>
-        <div class="panel table-wrap"><h2>Latest decisions</h2><table><thead><tr><th scope="col">Verdict</th><th scope="col">Profile</th><th scope="col">Score</th><th scope="col">Created</th></tr></thead><tbody>
+        <div class="panel table-wrap"><h2>@L("Latest decisions")</h2><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Score")</th><th scope="col">@L("Created")</th></tr></thead><tbody>
         @foreach (var row in recentDecisions) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
         </tbody></table>@if (!recentDecisions.Any()) { <p class="empty">No decisions yet. Use Analyze to screen your first note.</p> }</div>
     }
     else if (tab == "Analyze")
     {
-        <div class="panel"><h2>Analyze a capture</h2><p>Upload an authorized RGB specimen. Profiles requiring other channels need the device capture API.</p>
-        <label for="profile">Currency profile</label><select id="profile" @bind="profile">@foreach (var p in profiles) { <option value="@p">@p</option> }</select>
+        <div class="panel"><h2>@L("Analyze a capture")</h2><p>Upload an authorized RGB specimen. Profiles requiring other channels need the device capture API.</p>
+        <label for="profile">@L("Currency profile")</label><select id="profile" @bind="profile">@foreach (var p in profiles) { <option value="@p">@p</option> }</select>
         @if (SelectedProfile() is JsonNode summary) { <p class="hint">@summary["code"] · denomination @summary["denomination"] · series @summary["series"] · profile version @summary["profile_version"]</p> }
-        <label for="capture">RGB front image</label>
+        <label for="capture">@L("RGB front image")</label>
         <div class="dropzone"><InputFile id="capture" OnChange="ChooseFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
         <p>Drag &amp; drop an image here, or click to browse.<br /><small>JPEG, PNG, WebP or TIFF · max 25 MB · authorized specimens only</small></p></div>
-        <p><button disabled="@busy" @onclick="ToggleCamera">@(cameraActive ? "Stop camera" : "Use camera instead")</button></p>
-        @if (cameraActive) { <p><button class="primary" disabled="@busy" @onclick="CaptureFromCamera">Capture photo</button></p> }
+        <p><button disabled="@busy" @onclick="ToggleCamera">@(cameraActive ? L("Stop camera") : L("Use camera instead"))</button>
+        <button disabled="@busy" @onclick="LoadSample">@L("Load sample taka image")</button> <span class="hint">@L("Demo fixture — quality gate will request a sharper retake")</span></p>
+        @if (cameraActive) { <p><button class="primary" disabled="@busy" @onclick="CaptureFromCamera">@L("Capture photo")</button></p> }
         <video id="camera-video" class="camera-video" autoplay playsinline muted style="@(cameraActive ? "" : "display:none")"></video>
         @if (cameraError is not null) { <div class="error" role="alert">@cameraError</div> }
         @if (fileError is not null) { <div class="error" role="alert">@fileError</div> }
@@ -77,25 +78,25 @@ else
             <div class="file-chip"><span>Camera capture · @FormatSize(cameraBytes.Length)</span><button class="quiet" @onclick="ClearFile">Remove</button></div>
         }
         @if (previewUrl is not null) { <img class="preview-img" src="@previewUrl" alt="Selected banknote preview" /> }
-        <button class="primary" disabled="@(busy || (file is null && cameraBytes is null) || fileError is not null || profile.Length == 0)" @onclick="Analyze">@(busy ? "Analyzing evidence…" : "Analyze evidence →")</button></div>
+        <button class="primary" disabled="@(busy || (file is null && cameraBytes is null) || fileError is not null || profile.Length == 0)" @onclick="Analyze">@(busy ? L("Analyzing evidence…") : L("Analyze evidence →"))</button></div>
         @if (analysis is not null)
         {
             <div class="banner @NextAction(analysis).Css" role="status"><strong>@NextAction(analysis).Title</strong>@NextAction(analysis).Text</div>
-            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="analysis" />
-            <div class="panel"><h2>Verify this result</h2><p>Recompute this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
-            <button disabled="@busy" @onclick="ReplayAnalysis">Replay decision</button>
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="analysis" Lang="@lang" />
+            <div class="panel"><h2>@L("Verify this result")</h2><p>Recompute this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
+            <button disabled="@busy" @onclick="ReplayAnalysis">@L("Replay decision")</button>
             @if (analysisReplay is not null) { <p class="hint">Stored: @analysisReplay["stored_result"] · Replayed: @(analysisReplay["replayed_result"]?.ToString() ?? "—") · Matches: @(analysisReplay["matches"]?.ToString() ?? "—") — @analysisReplay["detail"]</p> }</div>
         }
         @if (sessionAnalyses.Any())
         {
-            <div class="panel table-wrap"><h2>This session</h2><table><thead><tr><th scope="col">Verdict</th><th scope="col">Profile</th><th scope="col">Score</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>
+            <div class="panel table-wrap"><h2>@L("This session")</h2><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Score")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
             @foreach (var row in sessionAnalyses) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td><button class="quiet" @onclick="() => { analysis = row; analysisReplay = null; }">View</button></td></tr> }
             </tbody></table></div>
         }
     }
     else if (tab == "Decisions")
     {
-        <div class="panel"><div class="filter-row"><div><label for="decision-filter">Filter by verdict</label>
+        <div class="panel"><div class="filter-row"><div><label for="decision-filter">@L("Filter by verdict")</label>
         <select id="decision-filter" @bind="decisionFilter" @bind:after="Refresh">
             <option value="">All verdicts</option>
             <option value="PASS">Valid (PASS)</option>
@@ -104,21 +105,21 @@ else
             <option value="RESCAN">Retake image (RESCAN)</option>
             <option value="UNSUPPORTED">Unsupported (UNSUPPORTED)</option>
             <option value="DEVICE_ERROR">Device error (DEVICE_ERROR)</option>
-        </select></div><div><label for="decision-profile-filter">Profile</label>
+        </select></div><div><label for="decision-profile-filter">@L("Profile")</label>
         <select id="decision-profile-filter" @bind="decisionProfileFilter" @bind:after="Refresh">
             <option value="">All profiles</option>
             @foreach (var p in profiles) { <option value="@p">@p</option> }
         </select></div>
-        @if (Api.Can("decision:read:all")) { <div><label>Export</label><br /><button disabled="@busy" @onclick="ExportDecisions">Download CSV</button></div> }
+        @if (Api.Can("decision:read:all")) { <div><label>@L("Export")</label><br /><button disabled="@busy" @onclick="ExportDecisions">@L("Download CSV")</button></div> }
         <p class="hint">Raw system codes are shown in each verdict's tooltip and details view.</p></div></div>
-        <div class="panel table-wrap"><table><thead><tr><th>Decision</th><th>Profile</th><th>Verdict</th><th>Score</th><th>Created</th><th>Review</th></tr></thead><tbody>
+        <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Profile")</th><th>@L("Verdict")</th><th>@L("Score")</th><th>@L("Created")</th><th>@L("Review")</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><button class="quiet" @onclick="() => Inspect(row)">@Short(row["id"])</button></td><td>@row["profile_key"]</td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded for this verdict yet.</p> }</div>
         @if (selected is not null)
         {
-            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" />
-            <div class="panel"><h2>Decision replay</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
-            <button disabled="@busy" @onclick="Replay">Replay decision</button>
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" />
+            <div class="panel"><h2>@L("Decision replay")</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
+            <button disabled="@busy" @onclick="Replay">@L("Replay decision")</button>
             @if (replay is not null) { <table class="detail-table"><tbody>
                 <tr><th scope="row">Stored result</th><td>@replay["stored_result"]</td></tr>
                 <tr><th scope="row">Replayed result</th><td>@(replay["replayed_result"]?.ToString() ?? "—")</td></tr>
@@ -133,14 +134,14 @@ else
     }
     else if (tab == "Approvals")
     {
-        <div class="panel"><h2>Maker-checker queue</h2><p>A different administrator must approve each proposed change. The maker of a change can never approve it.</p>
-        <div class="filter-row"><div><label for="approval-filter">Status</label>
+        <div class="panel"><h2>@L("Maker-checker queue")</h2><p>A different administrator must approve each proposed change. The maker of a change can never approve it.</p>
+        <div class="filter-row"><div><label for="approval-filter">@L("Status")</label>
         <select id="approval-filter" @bind="approvalFilter">
             <option value="">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option>
         </select></div>
-        @if (Api.Can("registry:approve")) { <div><label for="approval-comment">Decision comment</label><textarea id="approval-comment" class="comment-box" @bind="approvalComment" @bind:event="oninput" placeholder="Required to reject; optional to approve"></textarea></div> }
+        @if (Api.Can("registry:approve")) { <div><label for="approval-comment">@L("Decision comment")</label><textarea id="approval-comment" class="comment-box" @bind="approvalComment" @bind:event="oninput" placeholder="Required to reject; optional to approve"></textarea></div> }
         </div></div>
-        <div class="panel table-wrap"><table><thead><tr><th scope="col">Change</th><th scope="col">Resource</th><th scope="col">Status</th><th scope="col">Maker</th><th scope="col">Checker</th><th scope="col">Comment</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead><tbody>
+        <div class="panel table-wrap"><table><thead><tr><th scope="col">@L("Change")</th><th scope="col">@L("Resource")</th><th scope="col">@L("Status")</th><th scope="col">@L("Maker")</th><th scope="col">@L("Checker")</th><th scope="col">@L("Comment")</th><th scope="col">@L("Created")</th><th scope="col">@L("Actions")</th></tr></thead><tbody>
         @foreach (var row in FilteredApprovals())
         { <tr><td><strong>@ApprovalKindLabel(row["kind"]?.ToString())</strong><br /><small class="mono hint">@row["kind"]</small></td><td>@row["resource_type"]<br /><span class="mono" title="@row["resource_id"]">@Short(row["resource_id"])</span></td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span></td><td><span class="mono" title="@row["maker_id"]">@Short(row["maker_id"])</span></td><td>@if (row["checker_id"] is null) { <span>—</span> } else { <span class="mono" title="@row["checker_id"]">@Short(row["checker_id"])</span> }</td><td>@(row["comment"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td>
             @if (row["status"]?.ToString() == "PENDING" && Api.Can("registry:approve") && row["maker_id"]?.ToString() != Api.Id)
@@ -150,8 +151,8 @@ else
     }
     else if (tab == "Profiles")
     {
-        <div class="panel table-wrap"><h2>Currency profiles</h2><table><thead><tr><th scope="col">Currency</th><th scope="col">Key</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col"></th></tr></thead><tbody>
-        @foreach (var row in Rows) { <tr class="@(selectedProfileDetail?["key"]?.ToString() == row["key"]?.ToString() ? "row-selected" : "")"><td><strong>@row["code"] @row["denomination"]</strong> · series @row["series"]</td><td><span class="mono">@row["key"]</span></td><td>@row["profile_version"]</td><td><span class="badge @(Flag(row["enabled"]) ? "st-pass" : "st-unavailable")">@(Flag(row["enabled"]) ? "ENABLED" : "DISABLED")</span></td><td><button class="quiet" @onclick="() => LoadProfileDetailFor(row)">Details</button></td></tr> }
+        <div class="panel table-wrap"><h2>@L("Currency profiles")</h2><table><thead><tr><th scope="col">@L("Currency")</th><th scope="col">@L("Key")</th><th scope="col">@L("Version")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
+        @foreach (var row in Rows) { <tr class="@(selectedProfileDetail?["key"]?.ToString() == row["key"]?.ToString() ? "row-selected" : "")"><td><strong>@row["code"] @row["denomination"]</strong> · series @row["series"]</td><td><span class="mono">@row["key"]</span></td><td>@row["profile_version"]</td><td><span class="badge @(Flag(row["enabled"]) ? "st-pass" : "st-unavailable")">@(Flag(row["enabled"]) ? "ENABLED" : "DISABLED")</span></td><td><button class="quiet" @onclick="() => LoadProfileDetailFor(row)">@L("Details")</button></td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No currency profiles registered.</p> }</div>
         @if (selectedProfileDetail is not null)
         {
@@ -171,32 +172,32 @@ else
         }
         @if (Api.Can("registry:write"))
         {
-            <div class="panel"><h2>Propose a profile change</h2><p>Paste a complete profile JSON (schema v1). Submitting creates a maker-checker request — a different administrator must approve it in Approvals before anything changes.</p>
-            <button disabled="@busy" @onclick="LoadProfileJson">Load selected profile as template</button>
-            <label for="profile-json">Profile JSON</label>
+            <div class="panel"><h2>@L("Propose a profile change")</h2><p>Paste a complete profile JSON (schema v1). Submitting creates a maker-checker request — a different administrator must approve it in Approvals before anything changes.</p>
+            <button disabled="@busy" @onclick="LoadProfileJson">@L("Load selected profile as template")</button>
+            <label for="profile-json">@L("Profile JSON")</label>
             <textarea id="profile-json" class="mono-box" rows="12" @bind="profileJson" @bind:event="oninput" placeholder="Paste profile JSON here"></textarea>
             @if (profileJsonError is not null) { <div class="error" role="alert">@profileJsonError</div> }
-            <button class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(profileJson))" @onclick="ProposeProfile">Submit for approval →</button></div>
+            <button class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(profileJson))" @onclick="ProposeProfile">@L("Submit for approval →")</button></div>
         }
     }
     else if (tab == "Devices")
     {
         @if (Api.Can("device:manage"))
         {
-            <div class="panel"><h2>Enrol a capture device</h2><p>Enrolment returns a one-time API key — store it on the device immediately; it cannot be retrieved again.</p>
-            <label for="dev-name">Device name</label><input id="dev-name" @bind="devName" @bind:event="oninput" placeholder="Counter scanner 1" />
-            <label for="dev-serial">Serial number</label><input id="dev-serial" @bind="devSerial" @bind:event="oninput" placeholder="SN-001" />
-            <label for="dev-model">Model</label><input id="dev-model" @bind="devModel" @bind:event="oninput" />
-            <label for="dev-location">Location</label><input id="dev-location" @bind="devLocation" @bind:event="oninput" placeholder="Branch / counter" />
-            <label>Capture channels</label>
+            <div class="panel"><h2>@L("Enrol a capture device")</h2><p>Enrolment returns a one-time API key — store it on the device immediately; it cannot be retrieved again.</p>
+            <label for="dev-name">@L("Device name")</label><input id="dev-name" @bind="devName" @bind:event="oninput" placeholder="Counter scanner 1" />
+            <label for="dev-serial">@L("Serial number")</label><input id="dev-serial" @bind="devSerial" @bind:event="oninput" placeholder="SN-001" />
+            <label for="dev-model">@L("Model")</label><input id="dev-model" @bind="devModel" @bind:event="oninput" />
+            <label for="dev-location">@L("Location")</label><input id="dev-location" @bind="devLocation" @bind:event="oninput" placeholder="Branch / counter" />
+            <label>@L("Capture channels")</label>
             @foreach (var channel in DeviceChannelOptions) { <label class="check-row"><input type="checkbox" @bind="devChannelState[channel]" /> @channel</label> }
-            <button class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(devName) || string.IsNullOrWhiteSpace(devSerial))" @onclick="EnrolDevice">Enrol device →</button></div>
+            <button class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(devName) || string.IsNullOrWhiteSpace(devSerial))" @onclick="EnrolDevice">@L("Enrol device →")</button></div>
         }
         @if (enrolledKey is not null)
         {
             <div class="banner banner-warning" role="status"><strong>Device enrolled — save this API key now (shown once).</strong>Device @enrolledName (<span class="mono">@enrolledSerial</span>):<br /><span class="mono key-box">@enrolledKey</span></div>
         }
-        <div class="panel table-wrap"><h2>Capture devices</h2><table><thead><tr><th scope="col">Device</th><th scope="col">Serial</th><th scope="col">Model / location</th><th scope="col">Channels</th><th scope="col">Status</th><th scope="col">Last seen</th>@if (Api.Can("device:manage")) { <th scope="col">Availability</th> }</tr></thead><tbody>
+        <div class="panel table-wrap"><h2>@L("Capture devices")</h2><table><thead><tr><th scope="col">@L("Device")</th><th scope="col">@L("Serial")</th><th scope="col">@L("Model / location")</th><th scope="col">@L("Channels")</th><th scope="col">@L("Status")</th><th scope="col">@L("Last seen")</th>@if (Api.Can("device:manage")) { <th scope="col">@L("Availability")</th> }</tr></thead><tbody>
         @foreach (var row in Rows) { <tr><td><strong>@row["name"]</strong></td><td><span class="mono">@row["serial_number"]</span></td><td>@row["model"]<br /><small class="hint">@row["location"]</small></td><td>@string.Join(", ", row["channels"]?.AsArray().Select(c => c?.ToString()) ?? [])</td><td><span class="badge @BadgeClass(row["status"])" title="Device status: @row["status"]">@row["status"]</span></td><td>@FmtDate(row["last_seen_at"])</td>
         @if (Api.Can("device:manage")) { <td>@if (row["status"]?.ToString() == "OK") { <button disabled="@busy" @onclick='() => SetDeviceStatus(row, "OFFLINE")'>Set OFFLINE</button> } else { <button disabled="@busy" @onclick='() => SetDeviceStatus(row, "OK")'>Set OK</button> }</td> }</tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No devices enrolled yet.</p> }</div>
@@ -205,50 +206,50 @@ else
     {
         @if (Api.Can("model:activate"))
         {
-            <div class="panel"><h2>Rollback</h2><p>Restores the previously active model of each kind and demotes the current one. Rollback is audited; the demoted bundle remains available for re-approval review.</p>
+            <div class="panel"><h2>@L("Rollback")</h2><p>Restores the previously active model of each kind and demotes the current one. Rollback is audited; the demoted bundle remains available for re-approval review.</p>
             <button disabled="@busy" @onclick='() => RollbackModel("classifier")'>Roll back classifier</button> <button disabled="@busy" @onclick='() => RollbackModel("anomaly")'>Roll back anomaly</button></div>
         }
         @if (Api.Can("model:write"))
         {
-            <div class="panel" @key="modelFormVersion"><h2>Register a signed model bundle</h2><p>Upload the signed manifest JSON and the model artifact (ONNX or PatchCore zip), plus the Ed25519 signature over the canonical manifest. Registration queues a maker-checker activation request.</p>
+            <div class="panel" @key="modelFormVersion"><h2>@L("Register a signed model bundle")</h2><p>Upload the signed manifest JSON and the model artifact (ONNX or PatchCore zip), plus the Ed25519 signature over the canonical manifest. Registration queues a maker-checker activation request.</p>
             <label for="model-manifest">Manifest (JSON, max 1 MB)</label><InputFile id="model-manifest" OnChange="e => modelManifestFile = e.File" accept="application/json" />
             @if (modelManifestFile is not null) { <p class="hint">@modelManifestFile.Name · @FormatSize(modelManifestFile.Size)</p> }
             <label for="model-artifact">Artifact (ONNX / bundle, max 256 MB)</label><InputFile id="model-artifact" OnChange="e => modelArtifactFile = e.File" />
             @if (modelArtifactFile is not null) { <p class="hint">@modelArtifactFile.Name · @FormatSize(modelArtifactFile.Size)</p> }
             <label for="model-signature">Signature (base64 Ed25519)</label><input id="model-signature" class="mono" @bind="modelSignature" @bind:event="oninput" />
-            <button class="primary" disabled="@(busy || modelManifestFile is null || modelArtifactFile is null || string.IsNullOrWhiteSpace(modelSignature))" @onclick="RegisterModelUpload">Register model →</button></div>
+            <button class="primary" disabled="@(busy || modelManifestFile is null || modelArtifactFile is null || string.IsNullOrWhiteSpace(modelSignature))" @onclick="RegisterModelUpload">@L("Register model →")</button></div>
         }
         <div class="panel"><div class="filter-row"><div><label for="model-filter">Kind</label>
         <select id="model-filter" @bind="modelFilter">
             <option value="">All kinds</option><option value="classifier">Classifier</option><option value="anomaly">Anomaly</option><option value="research_screening">Research screening</option>
         </select></div></div></div>
-        <div class="panel table-wrap"><h2>Model versions</h2><table><thead><tr><th scope="col">Model</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Registered</th><th scope="col">Activated</th><th scope="col">Signing key</th><th scope="col"></th></tr></thead><tbody>
+        <div class="panel table-wrap"><h2>@L("Model versions")</h2><table><thead><tr><th scope="col">@L("Model")</th><th scope="col">@L("Kind")</th><th scope="col">@L("Status")</th><th scope="col">@L("Registered")</th><th scope="col">@L("Activated")</th><th scope="col">@L("Signing key")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var row in FilteredModels()) { <tr><td><strong>@row["name"]</strong><br /><small class="hint">version @row["version"]</small></td><td>@row["kind"]</td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span></td><td>@FmtDate(row["created_at"])</td><td>@FmtDate(row["activated_at"])</td><td><span class="mono" title="@row["signing_key_id"]">@Short(row["signing_key_id"])</span></td><td>@if (row["status"]?.ToString() == "REGISTERED" && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }</td></tr> }
         </tbody></table>@if (!FilteredModels().Any()) { <p class="empty">No model versions match this filter.</p> }</div>
     }
     else if (tab == "Audit")
     {
-        <div class="panel"><h2>Tamper-evident audit chain</h2><p>Every security-relevant action appends a hash-chained event. Verification recomputes the chain from genesis and fails at the first broken link.</p>
-        <div class="filter-row"><div><label for="audit-action">Action filter</label><input id="audit-action" @bind="auditAction" placeholder="e.g. decision.created — blank shows all" /></div>
-        <button disabled="@busy" @onclick="Refresh">Apply filter</button>
-        @if (Api.Can("audit:verify")) { <button disabled="@busy" @onclick="VerifyAudit">Verify chain</button> }</div>
+        <div class="panel"><h2>@L("Tamper-evident audit chain")</h2><p>Every security-relevant action appends a hash-chained event. Verification recomputes the chain from genesis and fails at the first broken link.</p>
+        <div class="filter-row"><div><label for="audit-action">@L("Action filter")</label><input id="audit-action" @bind="auditAction" placeholder="e.g. decision.created — blank shows all" /></div>
+        <button disabled="@busy" @onclick="Refresh">@L("Apply filter")</button>
+        @if (Api.Can("audit:verify")) { <button disabled="@busy" @onclick="VerifyAudit">@L("Verify chain")</button> }</div>
         @if (auditVerify is not null)
         {
             @if (auditVerify["ok"]?.GetValue<bool>() == true)
             { <div class="banner banner-success" role="status"><strong>Chain intact ✓</strong>@auditVerify["events"] events verified. Head: <span class="mono">@auditVerify["head_hash"]</span></div> }
             else { <div class="banner banner-danger" role="alert"><strong>Chain broken ✗</strong>Integrity failure at event #@auditVerify["broken_at"]. Escalate to an administrator immediately.</div> }
         }</div>
-        <div class="panel table-wrap"><table><thead><tr><th scope="col">Seq</th><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Resource</th><th scope="col">Hash</th><th scope="col">Details</th></tr></thead><tbody>
+        <div class="panel table-wrap"><table><thead><tr><th scope="col">@L("Seq")</th><th scope="col">@L("Time")</th><th scope="col">@L("Actor")</th><th scope="col">@L("Action")</th><th scope="col">@L("Resource")</th><th scope="col">@L("Hash")</th><th scope="col">@L("Details")</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr><td>@row["seq"]</td><td>@FmtDate(row["occurred_at"])</td><td>@row["actor"]<br /><small class="hint">@row["actor_role"]</small></td><td><span class="mono">@row["action"]</span></td><td>@row["resource_type"]<br /><span class="mono" title="@row["resource_id"]">@Short(row["resource_id"])</span></td><td><span class="mono" title="@row["event_hash"]">@Short(row["event_hash"])</span></td><td><details><summary>Inspect</summary><BankNoteAI.Portal.Components.Tables.KeyValueTable Data='row["payload"]' /></details></td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No audit events match this filter.</p> }</div>
     }
     else if (tab == "Sync")
     {
-        <div class="panel"><h2>Central synchronization</h2><p>Decisions are stored locally first and published through the durable outbox. Flush sends pending messages to the central platform; the receiver deduplicates by idempotency key, so retries are safe.</p>
-        <button class="primary" disabled="@busy" @onclick="FlushSync">Flush outbox now →</button></div>
-        <div class="panel table-wrap"><h2>Dead-letter queue</h2><p class="hint">Messages that exhausted their retry budget land here. Requeue returns a message to the pending queue with a fresh attempt budget under the same idempotency key.</p>
-        <table><thead><tr><th scope="col">Idempotency key</th><th scope="col">Aggregate</th><th scope="col">Attempts</th><th scope="col">Last error</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>
-        @foreach (var row in Rows) { <tr><td><span class="mono" title="@row["idempotency_key"]">@row["idempotency_key"]</span></td><td>@row["aggregate_type"]<br /><span class="mono hint" title="@row["aggregate_id"]">@Short(row["aggregate_id"])</span></td><td>@row["attempts"]</td><td>@(row["last_error"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td><button disabled="@busy" @onclick="() => RequeueDeadLetter(row)">Requeue</button></td></tr> }
+        <div class="panel"><h2>@L("Central synchronization")</h2><p>Decisions are stored locally first and published through the durable outbox. Flush sends pending messages to the central platform; the receiver deduplicates by idempotency key, so retries are safe.</p>
+        <button class="primary" disabled="@busy" @onclick="FlushSync">@L("Flush outbox now →")</button></div>
+        <div class="panel table-wrap"><h2>@L("Dead-letter queue")</h2><p class="hint">Messages that exhausted their retry budget land here. Requeue returns a message to the pending queue with a fresh attempt budget under the same idempotency key.</p>
+        <table><thead><tr><th scope="col">Idempotency key</th><th scope="col">@L("Aggregate")</th><th scope="col">@L("Attempts")</th><th scope="col">@L("Last error")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
+        @foreach (var row in Rows) { <tr><td><span class="mono" title="@row["idempotency_key"]">@row["idempotency_key"]</span></td><td>@row["aggregate_type"]<br /><span class="mono hint" title="@row["aggregate_id"]">@Short(row["aggregate_id"])</span></td><td>@row["attempts"]</td><td>@(row["last_error"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td><button disabled="@busy" @onclick="() => RequeueDeadLetter(row)">@L("Requeue")</button></td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">Dead-letter queue is empty. Every outbox message is publishable.</p> }</div>
     }
     else if (tab == "Users & access" && Api.Can("user:manage"))
@@ -272,6 +273,122 @@ else
     string? notice;
     string decisionFilter = "";
     string decisionProfileFilter = "";
+    string lang = "en";
+    Dictionary<string, string> Bn = new()
+    {
+        ["Workspace"] = "ওয়ার্কস্পেস",
+        ["Secure access"] = "সুরক্ষিত অ্যাক্সেস",
+        ["Welcome to your counter."] = "আপনার কাউন্টারে স্বাগতম।",
+        ["Sign in"] = "সাইন ইন",
+        ["Username"] = "ব্যবহারকারীর নাম",
+        ["Password"] = "পাসওয়ার্ড",
+        ["Continue to workspace →"] = "ওয়ার্কস্পেসে যান →",
+        ["Signing in…"] = "সাইন ইন হচ্ছে…",
+        ["Sign out"] = "সাইন আউট",
+        ["Refresh"] = "রিফ্রেশ",
+        ["Loading…"] = "লোড হচ্ছে…",
+        ["Overview"] = "ওভারভিউ",
+        ["Analyze"] = "বিশ্লেষণ",
+        ["Decisions"] = "সিদ্ধান্তসমূহ",
+        ["Approvals"] = "অনুমোদন",
+        ["Profiles"] = "প্রোফাইল",
+        ["Devices"] = "ডিভাইস",
+        ["Models"] = "মডেলসমূহ",
+        ["Audit"] = "অডিট",
+        ["Sync"] = "সিঙ্ক",
+        ["Users & access"] = "ব্যবহারকারী ও অ্যাক্সেস",
+        ["My account"] = "আমার অ্যাকাউন্ট",
+        ["Decision activity · last 24 hours"] = "গত 24 ঘণ্টার সিদ্ধান্ত কার্যকলাপ",
+        ["Verdict"] = "ফলাফল",
+        ["Decisions"] = "সিদ্ধান্তসমূহ",
+        ["Keep the evidence complete."] = "প্রমাণ সম্পূর্ণ রাখুন।",
+        ["Pending synchronization:"] = "মুলতুবি সিঙ্ক্রোনাইজেশন:",
+        ["Pending approvals"] = "মুলতুবি অনুমোদন",
+        ["Dead-letter messages"] = "ডেড-লেটার বার্তা",
+        ["Active classifier model"] = "সক্রিয় ক্লাসিফায়ার মডেল",
+        ["Active anomaly model"] = "সক্রিয় অ্যানোমালি মডেল",
+        ["Latest decisions"] = "সর্বশেষ সিদ্ধান্তসমূহ",
+        ["Profile"] = "প্রোফাইল",
+        ["Score"] = "স্কোর",
+        ["Created"] = "তৈরি",
+        ["Analyze a capture"] = "ছবি বিশ্লেষণ করুন",
+        ["Currency profile"] = "মুদ্রা প্রোফাইল",
+        ["RGB front image"] = "RGB সামনের ছবি",
+        ["Use camera instead"] = "পরিবর্তে ক্যামেরা ব্যবহার করুন",
+        ["Stop camera"] = "ক্যামেরা বন্ধ করুন",
+        ["Capture photo"] = "ছবি তুলুন",
+        ["Load sample taka image"] = "নমুনা টাকার ছবি লোড করুন",
+        ["Demo fixture — quality gate will request a sharper retake"] = "ডেমো ফিক্সচার — মান নিয়ন্ত্রণ আরও ভালো ছবি চাইবে",
+        ["Analyze evidence →"] = "প্রমাণ বিশ্লেষণ করুন →",
+        ["Analyzing evidence…"] = "প্রমাণ বিশ্লেষণ হচ্ছে…",
+        ["Verify this result"] = "এই ফলাফল যাচাই করুন",
+        ["Replay decision"] = "সিদ্ধান্ত আবার হিসাব করুন",
+        ["This session"] = "এই সেশন",
+        ["Filter by verdict"] = "রায় অনুযায়ী ফিল্টার",
+        ["Export"] = "এক্সপোর্ট",
+        ["Download CSV"] = "CSV ডাউনলোড করুন",
+        ["Decision"] = "সিদ্ধান্ত",
+        ["Review"] = "পর্যালোচনা",
+        ["Decision replay"] = "সিদ্ধান্ত পুনঃহিসাব",
+        ["Maker-checker queue"] = "মেকার-চেকার সারি",
+        ["Status"] = "স্ট্যাটাস",
+        ["Decision comment"] = "সিদ্ধান্ত মন্তব্য",
+        ["Change"] = "পরিবর্তন",
+        ["Resource"] = "রিসোর্স",
+        ["Maker"] = "মেকার",
+        ["Checker"] = "চেকার",
+        ["Comment"] = "মন্তব্য",
+        ["Actions"] = "কার্যক্রম",
+        ["Currency profiles"] = "মুদ্রা প্রোফাইলসমূহ",
+        ["Currency"] = "মুদ্রা",
+        ["Key"] = "কী",
+        ["Version"] = "সংস্করণ",
+        ["Details"] = "বিবরণ",
+        ["Propose a profile change"] = "প্রোফাইল পরিবর্তন প্রস্তাব করুন",
+        ["Load selected profile as template"] = "নির্বাচিত প্রোফাইল টেমপ্লেট হিসেবে লোড করুন",
+        ["Profile JSON"] = "প্রোফাইল JSON",
+        ["Submit for approval →"] = "অনুমোদনের জন্য জমা দিন →",
+        ["Enrol a capture device"] = "ক্যাপচার ডিভাইস নিবন্ধন করুন",
+        ["Device name"] = "ডিভাইসের নাম",
+        ["Serial number"] = "সিরিয়াল নম্বর",
+        ["Model"] = "মডেল",
+        ["Model / location"] = "মডেল / অবস্থান",
+        ["Location"] = "অবস্থান",
+        ["Capture channels"] = "ক্যাপচার চ্যানেল",
+        ["Enrol device →"] = "ডিভাইস নিবন্ধন করুন →",
+        ["Capture devices"] = "ক্যাপচার ডিভাইসসমূহ",
+        ["Device"] = "ডিভাইস",
+        ["Serial"] = "সিরিয়াল",
+        ["Channels"] = "চ্যানেল",
+        ["Last seen"] = "সর্বশেষ দেখা",
+        ["Availability"] = "প্রাপ্যতা",
+        ["Rollback"] = "রোলব্যাক",
+        ["Register a signed model bundle"] = "স্বাক্ষরিত মডেল বান্ডেল নিবন্ধন করুন",
+        ["Register model →"] = "মডেল নিবন্ধন করুন →",
+        ["Kind"] = "ধরন",
+        ["Model versions"] = "মডেল সংস্করণসমূহ",
+        ["Registered"] = "নিবন্ধিত",
+        ["Activated"] = "সক্রিয়",
+        ["Signing key"] = "স্বাক্ষর কী",
+        ["Tamper-evident audit chain"] = "টেম্পার-প্রমাণ অডিট চেইন",
+        ["Action filter"] = "অ্যাকশন ফিল্টার",
+        ["Apply filter"] = "ফিল্টার প্রয়োগ করুন",
+        ["Verify chain"] = "চেইন যাচাই করুন",
+        ["Seq"] = "সিকোয়েন্স",
+        ["Time"] = "সময়",
+        ["Actor"] = "ব্যবহারকারী",
+        ["Action"] = "অ্যাকশন",
+        ["Hash"] = "হ্যাশ",
+        ["Central synchronization"] = "কেন্দ্রীয় সিঙ্ক্রোনাইজেশন",
+        ["Flush outbox now →"] = "এখনই আউটবক্স ফ্লাশ করুন →",
+        ["Dead-letter queue"] = "ডেড-লেটার সারি",
+        ["Aggregate"] = "অ্যাগ্রিগেট",
+        ["Attempts"] = "প্রচেষ্টা",
+        ["Last error"] = "সর্বশেষ ত্রুটি",
+        ["Requeue"] = "আবার সারিতে দিন",
+    };
+    string L(string key) => lang == "bn" && Bn.TryGetValue(key, out var value) ? value : key;
+    void ToggleLang() => lang = lang == "bn" ? "en" : "bn";
     bool cameraActive;
     string? cameraError;
     byte[]? cameraBytes;
@@ -422,6 +539,12 @@ else
         cameraActive = false;
         try { await Js.InvokeVoidAsync("bankNoteCamera.stop"); } catch { }
     }
+    async Task LoadSample() => await Run(async () => {
+        var base64 = await Js.InvokeAsync<string>("bankNoteFiles.fetchBase64", "samples/500-taka-banknote.png");
+        cameraBytes = Convert.FromBase64String(base64);
+        previewUrl = "data:image/png;base64," + base64;
+        file = null; fileError = null; cameraError = null;
+    });
     async Task CaptureFromCamera() => await Run(async () => {
         var dataUrl = await Js.InvokeAsync<string?>("bankNoteCamera.capture", "camera-video");
         await StopCamera();
@@ -465,15 +588,24 @@ else
     string BadgeClass(JsonNode? value) => "st-" + (value?.ToString()?.ToLowerInvariant() ?? "unknown");
     bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var flag) && flag;
     string Text(JsonNode? node) => node?.ToString() ?? "";
-    string VerdictLabel(string? result) => result switch
+    string VerdictLabel(string? result) => (result, lang) switch
     {
-        "PASS" => "VALID",
-        "SUSPECT" => "INVALID · SUSPECT",
-        "REVIEW" => "NEEDS REVIEW",
-        "RESCAN" => "RETAKE IMAGE",
-        "UNSUPPORTED" => "UNSUPPORTED",
-        "DEVICE_ERROR" => "DEVICE ERROR",
-        _ => result ?? "—"
+        ("PASS", "bn") => "বৈধ",
+        ("SUSPECT", "bn") => "অবৈধ · সন্দেহজনক",
+        ("REVIEW", "bn") => "পর্যালোচনা আবশ্যক",
+        ("RESCAN", "bn") => "ছবি আবার তুলুন",
+        ("UNSUPPORTED", "bn") => "অসমর্থিত",
+        ("DEVICE_ERROR", "bn") => "ডিভাইস ত্রুটি",
+        _ => result switch
+        {
+            "PASS" => "VALID",
+            "SUSPECT" => "INVALID · SUSPECT",
+            "REVIEW" => "NEEDS REVIEW",
+            "RESCAN" => "RETAKE IMAGE",
+            "UNSUPPORTED" => "UNSUPPORTED",
+            "DEVICE_ERROR" => "DEVICE ERROR",
+            _ => result ?? "—"
+        }
     };
     string Percent(JsonNode? value) => value is JsonValue v && v.TryGetValue<double>(out var number) ? number.ToString("P0") : "—";
     (string Css, string Title, string Text) NextAction(JsonNode record)

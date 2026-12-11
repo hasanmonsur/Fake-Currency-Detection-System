@@ -1,0 +1,710 @@
+{
+  "generated_at": "2026-12-11T17:03:47.922349+00:00",
+  "scope": "Engineering load/inference verification on unlabeled taka fixtures; NOT a detection validation",
+  "fixtures": [
+    {
+      "file": "100-2.jpg",
+      "sha256": "f307342014d9b0157d98306938bf16e5fa3f00a53d9129571bc44f671b70db89",
+      "width": 307,
+      "height": 136
+    },
+    {
+      "file": "500-taka-banknote.png",
+      "sha256": "202e0fbe7de665ff34a4d1b95dc29e7d64cab378fa8f7ca16c978732e247bdcf",
+      "width": 236,
+      "height": 145
+    },
+    {
+      "file": "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg",
+      "sha256": "a9ad1855d8be019df001b0fcc7d7e95e17aec26066f57f7b53fb74e124d24463",
+      "width": 1014,
+      "height": 900
+    },
+    {
+      "file": "images (1).jpeg",
+      "sha256": "0073723dcd9bbb271567fabb6d6cc48f2593273852a913315a86c92daf209ea4",
+      "width": 236,
+      "height": 213
+    },
+    {
+      "file": "images (2).jpeg",
+      "sha256": "ae00b2c81b8f71292b8f0a6387ce9a2d51829068a542a8fe7105f0fd7818cb4b",
+      "width": 305,
+      "height": 135
+    },
+    {
+      "file": "images.jpeg",
+      "sha256": "def7ff2bc0c4eabb6432714ea381b6bfdc2797b983bbc183629154c15135806d",
+      "width": 335,
+      "height": 150
+    },
+    {
+      "file": "mqdefault.jpg",
+      "sha256": "a8e181a9f6a312a83d31ee9fb447d91d76fa54db4d3d49bb50cde913983f5091",
+      "width": 320,
+      "height": 180
+    },
+    {
+      "file": "photo217302.jpeg",
+      "sha256": "f00f2d09092a3faf7fca2799a4ca56ce89f4c37354acd9b333327c4637b81fcf",
+      "width": 600,
+      "height": 552
+    }
+  ],
+  "models": {
+    "mobilenet_v3_large-padim-research": {
+      "kind": "anomaly",
+      "version": "demo1",
+      "status": "ACTIVE",
+      "runtime_model_type": "padim",
+      "per_fixture": {
+        "100-2.jpg": {
+          "anomaly_score": 0.14662838755908467
+        },
+        "500-taka-banknote.png": {
+          "anomaly_score": 0.14662835779702113
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "anomaly_score": 0.14662835842748562
+        },
+        "images (1).jpeg": {
+          "anomaly_score": 0.14662837558155675
+        },
+        "images (2).jpeg": {
+          "anomaly_score": 0.14662838903514502
+        },
+        "images.jpeg": {
+          "anomaly_score": 0.1466283892500762
+        },
+        "mqdefault.jpg": {
+          "anomaly_score": 0.14662838177517176
+        },
+        "photo217302.jpeg": {
+          "anomaly_score": 0.1466283721775213
+        }
+      }
+    },
+    "mobilenet_v3_large-patchcore-research": {
+      "kind": "anomaly",
+      "version": "demo1",
+      "status": "SUPERSEDED",
+      "runtime_model_type": "patchcore",
+      "per_fixture": {
+        "100-2.jpg": {
+          "anomaly_score": 0.00939776071550186
+        },
+        "500-taka-banknote.png": {
+          "anomaly_score": 0.5425793278456638
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "anomaly_score": 0.9934132835317754
+        },
+        "images (1).jpeg": {
+          "anomaly_score": 0.9378109735847624
+        },
+        "images (2).jpeg": {
+          "anomaly_score": 0.978086925551551
+        },
+        "images.jpeg": {
+          "anomaly_score": 0.9898522831581354
+        },
+        "mqdefault.jpg": {
+          "anomaly_score": 0.9936140915185299
+        },
+        "photo217302.jpeg": {
+          "anomaly_score": 0.9905786434149919
+        }
+      }
+    },
+    "convnext_tiny-research-screening": {
+      "kind": "classifier",
+      "version": "demo1",
+      "status": "SUPERSEDED",
+      "runtime_model_type": "onnx",
+      "per_fixture": {
+        "100-2.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.7344455267907443,
+          "probabilities": {
+            "counterfeit": 0.2655544732092558,
+            "genuine": 0.7344455267907443
+          }
+        },
+        "500-taka-banknote.png": {
+          "top_label": "genuine",
+          "top_probability": 0.7191811595835143,
+          "probabilities": {
+            "counterfeit": 0.28081884041648586,
+            "genuine": 0.7191811595835143
+          }
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.6847135497119012,
+          "probabilities": {
+            "counterfeit": 0.3152864502880988,
+            "genuine": 0.6847135497119012
+          }
+        },
+        "images (1).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.6786245343847934,
+          "probabilities": {
+            "counterfeit": 0.3213754656152065,
+            "genuine": 0.6786245343847934
+          }
+        },
+        "images (2).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.7300945288981809,
+          "probabilities": {
+            "counterfeit": 0.2699054711018191,
+            "genuine": 0.7300945288981809
+          }
+        },
+        "images.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.733318156909271,
+          "probabilities": {
+            "counterfeit": 0.2666818430907289,
+            "genuine": 0.733318156909271
+          }
+        },
+        "mqdefault.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.7311506388685604,
+          "probabilities": {
+            "counterfeit": 0.26884936113143965,
+            "genuine": 0.7311506388685604
+          }
+        },
+        "photo217302.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.6245664845779538,
+          "probabilities": {
+            "counterfeit": 0.37543351542204617,
+            "genuine": 0.6245664845779538
+          }
+        }
+      }
+    },
+    "densenet121-research-screening": {
+      "kind": "classifier",
+      "version": "demo1",
+      "status": "SUPERSEDED",
+      "runtime_model_type": "onnx",
+      "per_fixture": {
+        "100-2.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5013251130411508,
+          "probabilities": {
+            "counterfeit": 0.49867488695884926,
+            "genuine": 0.5013251130411508
+          }
+        },
+        "500-taka-banknote.png": {
+          "top_label": "genuine",
+          "top_probability": 0.5019218696627576,
+          "probabilities": {
+            "counterfeit": 0.4980781303372424,
+            "genuine": 0.5019218696627576
+          }
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5004632979236818,
+          "probabilities": {
+            "counterfeit": 0.4995367020763181,
+            "genuine": 0.5004632979236818
+          }
+        },
+        "images (1).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5006341385980295,
+          "probabilities": {
+            "counterfeit": 0.4993658614019705,
+            "genuine": 0.5006341385980295
+          }
+        },
+        "images (2).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5004500611633874,
+          "probabilities": {
+            "counterfeit": 0.49954993883661264,
+            "genuine": 0.5004500611633874
+          }
+        },
+        "images.jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003633153916729,
+          "probabilities": {
+            "counterfeit": 0.5003633153916729,
+            "genuine": 0.49963668460832705
+          }
+        },
+        "mqdefault.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5000005339970812,
+          "probabilities": {
+            "counterfeit": 0.4999994660029187,
+            "genuine": 0.5000005339970812
+          }
+        },
+        "photo217302.jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5004471972323608,
+          "probabilities": {
+            "counterfeit": 0.5004471972323608,
+            "genuine": 0.4995528027676392
+          }
+        }
+      }
+    },
+    "efficientnet_b3-research-screening": {
+      "kind": "classifier",
+      "version": "demo1",
+      "status": "ACTIVE",
+      "runtime_model_type": "onnx",
+      "per_fixture": {
+        "100-2.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5010699955347131,
+          "probabilities": {
+            "counterfeit": 0.49893000446528685,
+            "genuine": 0.5010699955347131
+          }
+        },
+        "500-taka-banknote.png": {
+          "top_label": "genuine",
+          "top_probability": 0.5010699955856446,
+          "probabilities": {
+            "counterfeit": 0.49893000441435537,
+            "genuine": 0.5010699955856446
+          }
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5010699956511279,
+          "probabilities": {
+            "counterfeit": 0.498930004348872,
+            "genuine": 0.5010699956511279
+          }
+        },
+        "images (1).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5010699956802317,
+          "probabilities": {
+            "counterfeit": 0.49893000431976836,
+            "genuine": 0.5010699956802317
+          }
+        },
+        "images (2).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.501069995556541,
+          "probabilities": {
+            "counterfeit": 0.4989300044434591,
+            "genuine": 0.501069995556541
+          }
+        },
+        "images.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5010699957893705,
+          "probabilities": {
+            "counterfeit": 0.4989300042106295,
+            "genuine": 0.5010699957893705
+          }
+        },
+        "mqdefault.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.501069995549265,
+          "probabilities": {
+            "counterfeit": 0.49893000445073504,
+            "genuine": 0.501069995549265
+          }
+        },
+        "photo217302.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5010699956511279,
+          "probabilities": {
+            "counterfeit": 0.498930004348872,
+            "genuine": 0.5010699956511279
+          }
+        }
+      }
+    },
+    "efficientnet_v2_s-research-screening": {
+      "kind": "classifier",
+      "version": "demo1",
+      "status": "SUPERSEDED",
+      "runtime_model_type": "onnx",
+      "per_fixture": {
+        "100-2.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5008806907486316,
+          "probabilities": {
+            "counterfeit": 0.4991193092513684,
+            "genuine": 0.5008806907486316
+          }
+        },
+        "500-taka-banknote.png": {
+          "top_label": "genuine",
+          "top_probability": 0.5008807057661615,
+          "probabilities": {
+            "counterfeit": 0.4991192942338385,
+            "genuine": 0.5008807057661615
+          }
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5008806961619272,
+          "probabilities": {
+            "counterfeit": 0.49911930383807274,
+            "genuine": 0.5008806961619272
+          }
+        },
+        "images (1).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5008806901374531,
+          "probabilities": {
+            "counterfeit": 0.49911930986254693,
+            "genuine": 0.5008806901374531
+          }
+        },
+        "images (2).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5008806982865003,
+          "probabilities": {
+            "counterfeit": 0.4991193017134997,
+            "genuine": 0.5008806982865003
+          }
+        },
+        "images.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5008806883621248,
+          "probabilities": {
+            "counterfeit": 0.4991193116378751,
+            "genuine": 0.5008806883621248
+          }
+        },
+        "mqdefault.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5008807018371566,
+          "probabilities": {
+            "counterfeit": 0.49911929816284334,
+            "genuine": 0.5008807018371566
+          }
+        },
+        "photo217302.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5008807042527671,
+          "probabilities": {
+            "counterfeit": 0.499119295747233,
+            "genuine": 0.5008807042527671
+          }
+        }
+      }
+    },
+    "mobilenet_v3_large-research-screening": {
+      "kind": "classifier",
+      "version": "demo1",
+      "status": "SUPERSEDED",
+      "runtime_model_type": "onnx",
+      "per_fixture": {
+        "100-2.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5003977908160968,
+          "probabilities": {
+            "counterfeit": 0.4996022091839032,
+            "genuine": 0.5003977908160968
+          }
+        },
+        "500-taka-banknote.png": {
+          "top_label": "genuine",
+          "top_probability": 0.5003977908233728,
+          "probabilities": {
+            "counterfeit": 0.4996022091766272,
+            "genuine": 0.5003977908233728
+          }
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5003977908160968,
+          "probabilities": {
+            "counterfeit": 0.4996022091839032,
+            "genuine": 0.5003977908160968
+          }
+        },
+        "images (1).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5003977908160968,
+          "probabilities": {
+            "counterfeit": 0.4996022091839032,
+            "genuine": 0.5003977908160968
+          }
+        },
+        "images (2).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5003977908160968,
+          "probabilities": {
+            "counterfeit": 0.4996022091839032,
+            "genuine": 0.5003977908160968
+          }
+        },
+        "images.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5003977908160968,
+          "probabilities": {
+            "counterfeit": 0.4996022091839032,
+            "genuine": 0.5003977908160968
+          }
+        },
+        "mqdefault.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5003977908015449,
+          "probabilities": {
+            "counterfeit": 0.49960220919845505,
+            "genuine": 0.5003977908015449
+          }
+        },
+        "photo217302.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5003977908160968,
+          "probabilities": {
+            "counterfeit": 0.4996022091839032,
+            "genuine": 0.5003977908160968
+          }
+        }
+      }
+    },
+    "mobilenet_v3_small-research-screening": {
+      "kind": "classifier",
+      "version": "demo1",
+      "status": "SUPERSEDED",
+      "runtime_model_type": "onnx",
+      "per_fixture": {
+        "100-2.jpg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003018617205053,
+          "probabilities": {
+            "counterfeit": 0.5003018617205053,
+            "genuine": 0.4996981382794946
+          }
+        },
+        "500-taka-banknote.png": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003018617205053,
+          "probabilities": {
+            "counterfeit": 0.5003018617205053,
+            "genuine": 0.4996981382794946
+          }
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003018617787129,
+          "probabilities": {
+            "counterfeit": 0.5003018617787129,
+            "genuine": 0.49969813822128706
+          }
+        },
+        "images (1).jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003018617205053,
+          "probabilities": {
+            "counterfeit": 0.5003018617205053,
+            "genuine": 0.4996981382794946
+          }
+        },
+        "images (2).jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003018617205053,
+          "probabilities": {
+            "counterfeit": 0.5003018617205053,
+            "genuine": 0.4996981382794946
+          }
+        },
+        "images.jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003018617787129,
+          "probabilities": {
+            "counterfeit": 0.5003018617787129,
+            "genuine": 0.49969813822128706
+          }
+        },
+        "mqdefault.jpg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003018617787129,
+          "probabilities": {
+            "counterfeit": 0.5003018617787129,
+            "genuine": 0.49969813822128706
+          }
+        },
+        "photo217302.jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5003018617205053,
+          "probabilities": {
+            "counterfeit": 0.5003018617205053,
+            "genuine": 0.4996981382794946
+          }
+        }
+      }
+    },
+    "resnet18-research-screening": {
+      "kind": "classifier",
+      "version": "demo1",
+      "status": "SUPERSEDED",
+      "runtime_model_type": "onnx",
+      "per_fixture": {
+        "100-2.jpg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5169165319370506,
+          "probabilities": {
+            "counterfeit": 0.5169165319370506,
+            "genuine": 0.4830834680629495
+          }
+        },
+        "500-taka-banknote.png": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5172136926414649,
+          "probabilities": {
+            "counterfeit": 0.5172136926414649,
+            "genuine": 0.48278630735853517
+          }
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5241191210598329,
+          "probabilities": {
+            "counterfeit": 0.5241191210598329,
+            "genuine": 0.4758808789401672
+          }
+        },
+        "images (1).jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5120758211945019,
+          "probabilities": {
+            "counterfeit": 0.5120758211945019,
+            "genuine": 0.4879241788054981
+          }
+        },
+        "images (2).jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5134912981748917,
+          "probabilities": {
+            "counterfeit": 0.5134912981748917,
+            "genuine": 0.4865087018251083
+          }
+        },
+        "images.jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5079361545332545,
+          "probabilities": {
+            "counterfeit": 0.5079361545332545,
+            "genuine": 0.49206384546674564
+          }
+        },
+        "mqdefault.jpg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5150243813916309,
+          "probabilities": {
+            "counterfeit": 0.5150243813916309,
+            "genuine": 0.48497561860836913
+          }
+        },
+        "photo217302.jpeg": {
+          "top_label": "counterfeit",
+          "top_probability": 0.5170644675152687,
+          "probabilities": {
+            "counterfeit": 0.5170644675152687,
+            "genuine": 0.4829355324847312
+          }
+        }
+      }
+    },
+    "resnet50-research-screening": {
+      "kind": "classifier",
+      "version": "demo1",
+      "status": "SUPERSEDED",
+      "runtime_model_type": "onnx",
+      "per_fixture": {
+        "100-2.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5146512555250212,
+          "probabilities": {
+            "counterfeit": 0.48534874447497883,
+            "genuine": 0.5146512555250212
+          }
+        },
+        "500-taka-banknote.png": {
+          "top_label": "genuine",
+          "top_probability": 0.5187552344782541,
+          "probabilities": {
+            "counterfeit": 0.48124476552174594,
+            "genuine": 0.5187552344782541
+          }
+        },
+        "Bangladesh 1,000 Taka Banknote, 2020, P-59j, UNC.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5421105287466248,
+          "probabilities": {
+            "counterfeit": 0.4578894712533752,
+            "genuine": 0.5421105287466248
+          }
+        },
+        "images (1).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5055202843114095,
+          "probabilities": {
+            "counterfeit": 0.4944797156885905,
+            "genuine": 0.5055202843114095
+          }
+        },
+        "images (2).jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5132760525000626,
+          "probabilities": {
+            "counterfeit": 0.48672394749993736,
+            "genuine": 0.5132760525000626
+          }
+        },
+        "images.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5039834603690413,
+          "probabilities": {
+            "counterfeit": 0.4960165396309587,
+            "genuine": 0.5039834603690413
+          }
+        },
+        "mqdefault.jpg": {
+          "top_label": "genuine",
+          "top_probability": 0.5621249832434162,
+          "probabilities": {
+            "counterfeit": 0.4378750167565839,
+            "genuine": 0.5621249832434162
+          }
+        },
+        "photo217302.jpeg": {
+          "top_label": "genuine",
+          "top_probability": 0.5100808236669729,
+          "probabilities": {
+            "counterfeit": 0.489919176333027,
+            "genuine": 0.5100808236669729
+          }
+        }
+      }
+    }
+  },
+  "checks": {
+    "all_registered_models_loaded": true,
+    "all_outputs_finite_and_bounded": true,
+    "models_evaluated": 10
+  },
+  "bdt_decision_today": "UNSUPPORTED \u2014 no approved BDT currency profile exists in the registry (PLAN Phase 2 gate: authorized specimens and signed-off feature specification). Submitting taka images under any profile key returns UNSUPPORTED or non-PASS escalations by design; no BDT authenticity claim is made.",
+  "limitations": [
+    "All registered bundles carry synthetic-smoke weights (trained on generated patterns/noise), not banknote training",
+    "Taka fixtures are unlabeled regression images without reviewed provenance or authenticity labels",
+    "Classifier label sets are counterfeit/genuine (synthetic), not BDT denominations or designs",
+    "No BDT profile, sensor channel, or independent test set exists yet (PLAN Phases 2-5)",
+    "Anomaly scores are uncalibrated for taka imagery and remain INCONCLUSIVE evidence by policy"
+  ],
+  "commercial_release_approved": false
+}

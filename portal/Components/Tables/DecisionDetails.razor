@@ -4,43 +4,69 @@
 
 @if (Record is not null)
 {
-    <div class="details-actions"><button class="quiet" @onclick="Print">Print report</button></div>
+    <div class="details-actions"><button class="quiet" @onclick="Print">@Lb("Print report")</button></div>
     <div class="verdict @Verdict(Record["result"]?.ToString()).Css" role="status">
         <span class="verdict-mark" aria-hidden="true">@Verdict(Record["result"]?.ToString()).Mark</span>
         <span><strong>@Verdict(Record["result"]?.ToString()).Label</strong><small>@Verdict(Record["result"]?.ToString()).Explanation</small></span>
         <span class="verdict-raw">System result: @Record["result"]</span>
     </div>
-    <div class="panel table-wrap"><h2>Decision details</h2><table class="detail-table"><tbody>
+    <div class="panel table-wrap"><h2>@Lb("Decision details")</h2><table class="detail-table"><tbody>
         @foreach (var field in Fields) { <tr><th scope="row">@field.Label</th><td>@(Record[field.Key]?.ToString() ?? "—")</td></tr> }
     </tbody></table></div>
-    <div class="panel table-wrap"><h2>Decision reasons</h2><table><thead><tr><th scope="col">Reason</th><th scope="col">Explanation</th><th scope="col">Severity</th></tr></thead><tbody>
+    <div class="panel table-wrap"><h2>@Lb("Decision reasons")</h2><table><thead><tr><th scope="col">Reason</th><th scope="col">Explanation</th><th scope="col">Severity</th></tr></thead><tbody>
     @foreach (var row in Reasons) { <tr><td>@row["code"]</td><td>@(row["message"]?.ToString() ?? "—")</td><td>@(row["severity"]?.ToString() ?? "—")</td></tr> }
     </tbody></table></div>
     @if (Evidence.Any())
-    { <div class="panel table-wrap"><h2>Verification evidence</h2><table class="evidence-table"><thead><tr><th scope="col">Feature</th><th scope="col">Status</th><th scope="col">Score</th><th scope="col">Confidence</th><th scope="col">Observation</th></tr></thead><tbody>
+    { <div class="panel table-wrap"><h2>@Lb("Verification evidence")</h2><table class="evidence-table"><thead><tr><th scope="col">Feature</th><th scope="col">@Lb("Status")</th><th scope="col">@Lb("Score")</th><th scope="col">@Lb("Confidence")</th><th scope="col">@Lb("Observation")</th></tr></thead><tbody>
         @foreach (var row in Evidence) { <tr><td>@(row["label"]?.ToString() ?? row["feature_id"]?.ToString())</td><td><span class="badge @StatusClass(row["status"])">@row["status"]</span></td><td>@Percent(row["score"])<span class="meter" aria-hidden="true"><span class="meter-fill" style="width:@Meter(row["score"])"></span></span></td><td>@Percent(row["confidence"])<span class="meter" aria-hidden="true"><span class="meter-fill" style="width:@Meter(row["confidence"])"></span></span></td><td>@row["detail"]</td></tr> }
         </tbody></table></div> }
     @if (Record["quality"] is JsonObject quality && quality.Count > 0)
-    { <div class="panel table-wrap"><h2>Capture quality</h2><KeyValueTable Data="quality" /></div> }
+    { <div class="panel table-wrap"><h2>@Lb("Capture quality")</h2><KeyValueTable Data="quality" /></div> }
 }
 
 @code {
     [Parameter] public JsonNode? Record { get; set; }
-    (string Label, string Key)[] Fields = [("Result", "result"), ("Decision ID", "id"), ("Currency profile", "profile_key"), ("Profile version", "profile_version"), ("Policy version", "policy_version"), ("Created", "created_at"), ("Review outcome", "review_outcome"), ("Review comment", "review_comment")];
+    [Parameter] public string Lang { get; set; } = "en";
+    string Lb(string key) => Lang == "bn" && Bn.TryGetValue(key, out var value) ? value : key;
+    static readonly Dictionary<string, string> Bn = new()
+    {
+        ["Print report"] = "রিপোর্ট ছাপুন",
+        ["Decision details"] = "সিদ্ধান্ত বিবরণ",
+        ["Decision reasons"] = "সিদ্ধান্তের কারণ",
+        ["Verification evidence"] = "যাচাই প্রমাণ",
+        ["Capture quality"] = "ক্যাপচার মান",
+        ["Status"] = "স্ট্যাটাস",
+        ["Score"] = "স্কোর",
+        ["Confidence"] = "আস্থা",
+        ["Observation"] = "পর্যবেক্ষণ",
+        ["Result"] = "ফলাফল",
+    };
+    (string Label, string Key)[] Fields => Lang == "bn"
+        ? [("ফলাফল", "result"), ("Decision ID", "id"), ("Currency profile", "profile_key"), ("Profile version", "profile_version"), ("Policy version", "policy_version"), ("Created", "created_at"), ("Review outcome", "review_outcome"), ("Review comment", "review_comment")]
+        : [("Result", "result"), ("Decision ID", "id"), ("Currency profile", "profile_key"), ("Profile version", "profile_version"), ("Policy version", "policy_version"), ("Created", "created_at"), ("Review outcome", "review_outcome"), ("Review comment", "review_comment")];
     IEnumerable<JsonNode> Reasons => Record?["reasons"]?.AsArray().OfType<JsonNode>() ?? [];
     IEnumerable<JsonNode> Evidence => Record?["evidence"]?.AsArray().OfType<JsonNode>() ?? [];
     string Percent(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? number.ToString("P1") : "—";
     string StatusClass(JsonNode? node) => "st-" + (node?.ToString()?.ToLowerInvariant() ?? "unknown");
     string Meter(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) ? $"{Math.Clamp(number, 0, 1) * 100:0}%" : "0%";
     Task Print() => Js.InvokeVoidAsync("print").AsTask();
-    (string Css, string Mark, string Label, string Explanation) Verdict(string? result) => result switch
+    (string Css, string Mark, string Label, string Explanation) Verdict(string? result) => (result, Lang) switch
     {
-        "PASS" => ("verdict-pass", "✓", "VALID", "All mandatory security evidence passed. Follow bank-approved operating policy."),
-        "SUSPECT" => ("verdict-fail", "✗", "INVALID — SUSPECT", "Mandatory evidence failed verification. Retain the note and escalate per suspect-note procedure; this is not a legal determination."),
-        "REVIEW" => ("verdict-review", "!", "NEEDS REVIEW", "Automated screening could not complete a determination. A supervisor must examine the note and evidence."),
-        "RESCAN" => ("verdict-rescan", "↺", "RETAKE IMAGE", "Capture quality or completeness was insufficient to verify. Acquire a flat, well-lit, full-note image and analyze again."),
-        "UNSUPPORTED" => ("verdict-unsupported", "?", "UNSUPPORTED DESIGN", "This currency design is not in the approved registry. Use manual inspection or an approved alternative process."),
-        "DEVICE_ERROR" => ("verdict-error", "⚠", "DEVICE ERROR", "The capture device reported a problem. Resolve device availability/calibration before screening."),
-        _ => ("verdict-unknown", "?", "UNKNOWN RESULT", "No verdict mapping is available for this result code.")
+        ("PASS", "bn") => ("verdict-pass", "✓", "বৈধ", "সব বাধ্যতামূলক নিরাপত্তা প্রমাণ পাস করেছে। ব্যাংকের অনুমোদিত নীতিমালা অনুসরণ করুন।"),
+        ("SUSPECT", "bn") => ("verdict-fail", "✗", "অবৈধ — সন্দেহজনক", "বাধ্যতামূলক প্রমাণ যাচাইয়ে ব্যর্থ হয়েছে। নোটটি সংরক্ষণ করে সুপারভাইজারের কাছে পাঠান; এটি আইনি সিদ্ধান্ত নয়।"),
+        ("REVIEW", "bn") => ("verdict-review", "!", "পর্যালোচনা আবশ্যক", "স্বয়ংক্রিয় স্ক্রিনিংয়ে সিদ্ধান্ত সম্পূর্ণ হয়নি। সুপারভাইজারকে নোট ও প্রমাণ পরীক্ষা করতে হবে।"),
+        ("RESCAN", "bn") => ("verdict-rescan", "↺", "ছবি আবার তুলুন", "যাচাইয়ের জন্য ছবির মান বা সম্পূর্ণতা অপর্যাপ্ত ছিল। সমতল, ভালো আলোতে পুরো নোটের ছবি আবার তুলুন।"),
+        ("UNSUPPORTED", "bn") => ("verdict-unsupported", "?", "অসমর্থিত নকশা", "এই মুদ্রা নকশা অনুমোদিত রেজিস্ট্রিতে নেই। ম্যানুয়াল পরীক্ষা বা অনুমোদিত বিকল্প প্রক্রিয়া ব্যবহার করুন।"),
+        ("DEVICE_ERROR", "bn") => ("verdict-error", "⚠", "ডিভাইস ত্রুটি", "ক্যাপচার ডিভাইসে সমস্যা হয়েছে। স্ক্রিনিংয়ের আগে ডিভাইস সংযোগ ও ক্যালিব্রেশন ঠিক করুন।"),
+        _ => result switch
+        {
+            "PASS" => ("verdict-pass", "✓", "VALID", "All mandatory security evidence passed. Follow bank-approved operating policy."),
+            "SUSPECT" => ("verdict-fail", "✗", "INVALID — SUSPECT", "Mandatory evidence failed verification. Retain the note and escalate per suspect-note procedure; this is not a legal determination."),
+            "REVIEW" => ("verdict-review", "!", "NEEDS REVIEW", "Automated screening could not complete a determination. A supervisor must examine the note and evidence."),
+            "RESCAN" => ("verdict-rescan", "↺", "RETAKE IMAGE", "Capture quality or completeness was insufficient to verify. Acquire a flat, well-lit, full-note image and analyze again."),
+            "UNSUPPORTED" => ("verdict-unsupported", "?", "UNSUPPORTED DESIGN", "This currency design is not in the approved registry. Use manual inspection or an approved alternative process."),
+            "DEVICE_ERROR" => ("verdict-error", "⚠", "DEVICE ERROR", "The capture device reported a problem. Resolve device availability/calibration before screening."),
+            _ => ("verdict-unknown", "?", "UNKNOWN RESULT", "No verdict mapping is available for this result code.")
+        }
     };
 }

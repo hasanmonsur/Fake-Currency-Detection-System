@@ -2,6 +2,10 @@
 
 Commercial development roadmap: [PLAN.md](PLAN.md), with phases, model candidates and measurable release gates. [COMMERCIAL_BACKLOG.json](COMMERCIAL_BACKLOG.json) tracks implementation separately from data/hardware validation. Phase 1 adds [dataset-governance tooling](DATASET_CONTRACT.md); its checks do not certify rights, labels or authentication performance.
 
+## Bangladesh status
+
+The initial market is Bangladesh (see PLAN.md). The portal UI supports an English/বাংলা toggle (header) covering navigation, headings, verdicts (বৈধ / অবৈধ · সন্দেহজনক / পর্যালোচনা আবশ্যক / ছবি আবার তুলুন) and decision details. Analyze includes a one-click sample taka fixture. **No BDT authentication profile is registered**: taka submissions return UNSUPPORTED (or non-PASS escalations under experimental INR reference profiles) by design until PLAN Phase 2 (authorized specimens + signed-off feature specification) and Phase 3 (qualified device) complete. All 10 registered model bundles were verified to load and infer on the bundled taka fixtures (`tools/verify_bangladesh_models.py`, `reports/BD_MODELS_SMOKE.json`) — with synthetic-smoke weights their outputs are near-chance and prove mechanics only, not detection performance.
+
 A local development platform for evidence-based banknote screening: FastAPI, OpenCV, SQLAlchemy, encrypted evidence, a deterministic decision engine and an ASP.NET Core Blazor management portal.
 
 **Status:** usable software foundation; not approved for banking production. Sensor drivers, authorized specimen provenance, independently validated classification/anomaly models and institutional security qualification remain release gates. The included RGB reference profiles are experimental. They do not establish full banknote authenticity or current legal-tender status.
