@@ -6,6 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 
+from ...domain.errors import PolicyViolation
 from ..deps import (
     ApprovalService,
     ModelService,
@@ -13,7 +14,11 @@ from ..deps import (
     model_service,
     require_permission,
 )
-from .schemas import ApprovalRequestResponse, ModelVersionResponse
+from .schemas import (
+    ActivationCheckResponse,
+    ApprovalRequestResponse,
+    ModelVersionResponse,
+)
 
 router = APIRouter()
 
@@ -74,19 +79,32 @@ def activate_model(
 
 @router.post(
     "/rollback/{kind}",
-    response_model=ModelVersionResponse,
-    summary="Roll back to previous active model",
+    response_model=ApprovalRequestResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Propose a rollback to the previous active model (checker approval required)",
 )
 def rollback_model(
     kind: str,
     model: Annotated[ModelService, Depends(model_service)] = None,
-    actor: Annotated[Any, Depends(require_permission("model:activate"))] = None,
-) -> ModelVersionResponse:
+    actor: Annotated[Any, Depends(require_permission("model:write"))] = None,
+) -> ApprovalRequestResponse:
     try:
-        previous = model.rollback(kind=kind, actor=actor)
+        approval = model.propose_rollback(kind=kind, actor=actor)
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    return _to_response(previous)
+    return ApprovalRequestResponse(
+        id=approval.id,
+        kind=approval.kind,
+        resource_type=approval.resource_type,
+        resource_id=approval.resource_id,
+        status=approval.status,
+        maker_id=approval.maker_id,
+        checker_id=approval.checker_id,
+        comment=approval.comment,
+        payload=approval.payload or {},
+        decided_at=approval.decided_at,
+        created_at=approval.created_at,
+    )
 
 
 @router.post(
@@ -132,6 +150,23 @@ def propose_activation(
         decided_at=approval.decided_at,
         created_at=approval.created_at,
     )
+
+
+@router.get(
+    "/{model_id}/activation-check",
+    response_model=ActivationCheckResponse,
+    summary="Live activation eligibility preview (signature, digest, binding, lifecycle)",
+)
+def activation_check(
+    model_id: str,
+    model: Annotated[ModelService, Depends(model_service)] = None,
+    actor: Annotated[Any, Depends(require_permission("model:read"))] = None,
+) -> ActivationCheckResponse:
+    try:
+        return ActivationCheckResponse(**model.activation_check(model_id=model_id))
+    except PolicyViolation as exc:
+        code = 404 if "not found" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 
 @router.get("/", response_model=list[ModelVersionResponse], summary="List model versions")

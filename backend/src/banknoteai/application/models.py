@@ -241,31 +241,144 @@ class ModelService:
             return model
 
     # ------------------------------------------------------------------
-    def rollback(self, *, kind: str, actor: Any) -> ModelVersion:
+    def activation_check(self, *, model_id: str) -> dict[str, Any]:
+        """Live eligibility preview for activation (used by the portal's smart buttons)."""
+        with self.uow_factory() as uow:
+            model = uow.models.get(model_id)
+            if model is None:
+                raise PolicyViolation("model not found")
+            manifest = model.manifest or {}
+            checks: list[dict[str, Any]] = []
+            checks.append(
+                {
+                    "name": "status",
+                    "ok": model.status != "ACTIVE",
+                    "detail": f"current status {model.status}",
+                }
+            )
+            bound = manifest.get("profile_key")
+            binding_ok = not bound or self._manifest_profile_registered(str(bound))
+            checks.append(
+                {
+                    "name": "profile_binding",
+                    "ok": binding_ok,
+                    "detail": (
+                        f"bound to {bound}" if bound else "unbound (applies to any profile)"
+                    ),
+                }
+            )
+            try:
+                self.verify_for_activation(model)
+                checks.append(
+                    {
+                        "name": "signature_digest_lifecycle",
+                        "ok": True,
+                        "detail": "signature, artifact digest and lifecycle verified",
+                    }
+                )
+            except Exception as exc:  # noqa: BLE001 - preview reports the failure, never raises
+                checks.append(
+                    {
+                        "name": "signature_digest_lifecycle",
+                        "ok": False,
+                        "detail": str(exc),
+                    }
+                )
+            return {
+                "model_id": model.id,
+                "eligible": all(c["ok"] for c in checks),
+                "checks": checks,
+            }
+
+    def propose_rollback(self, *, kind: str, actor: Any) -> ApprovalRequest:
+        """Queue a checker decision to roll back to the previous active model.
+
+        Rollback changes which model is ACTIVE, so it follows the same
+        maker-checker governance as activation instead of a direct swap.
+        The target is re-verified again when the checker approves.
+        """
         if actor.role != "ADMIN":
-            raise NotAuthorizedError("only administrators may roll models back")
+            raise NotAuthorizedError("only administrators may propose rollbacks")
         with self.uow_factory() as uow:
             active = uow.models.active(kind)
+            if active is None:
+                raise PolicyViolation(f"no active {kind} model to roll back from")
             previous = uow.models.previous_active(kind)
-            if previous is None or active is None:
-                raise PolicyViolation(f"no previous {kind} model is available for rollback")
+            if previous is None:
+                raise PolicyViolation(f"no previous {kind} model available for rollback")
             self.verify_for_activation(previous)
-            active.status = "ROLLED_BACK"
-            uow.models.activate(previous, actor_id=actor.id)
+            pending = [
+                a
+                for a in uow.approvals.pending_for("model.rollback")
+                if (a.payload or {}).get("kind") == kind
+            ]
+            if pending:
+                raise PolicyViolation(f"rollback already proposed ({pending[0].id})")
+            approval = uow.approvals.add(
+                ApprovalRequest(
+                    kind="model.rollback",
+                    resource_type="model_version",
+                    resource_id=previous.id,
+                    payload={
+                        "kind": kind,
+                        "from_model_id": active.id,
+                        "to_model_id": previous.id,
+                        "from_version": active.version,
+                        "to_version": previous.version,
+                    },
+                    status="PENDING",
+                    maker_id=actor.id,
+                )
+            )
             uow.audit.append(
                 actor=actor.username,
                 actor_role=actor.role,
-                action="model.rolled_back",
+                action="model.rollback_proposed",
                 resource_type="model_version",
                 resource_id=previous.id,
                 payload={
                     "kind": kind,
                     "from": {"id": active.id, "version": active.version},
                     "to": {"id": previous.id, "version": previous.version},
+                    "approval_id": approval.id,
                 },
             )
             uow.commit()
-            return previous
+            return approval
+
+    def apply_rollback(self, approval: ApprovalRequest, uow=None) -> ModelVersion:
+        """Apply a checker-approved rollback inside the decider transaction.
+
+        The demoted model becomes SUPERSEDED (like any activation swap), so
+        a further rollback toggles back — no one-off ROLLED_BACK state.
+        """
+        if uow is None:
+            raise PolicyViolation("rollback must be applied in the checker transaction")
+        payload = approval.payload or {}
+        kind = payload.get("kind")
+        target = uow.models.get(payload.get("to_model_id"))
+        if target is None:
+            raise PolicyViolation("rollback target model no longer exists")
+        if target.status == "ACTIVE":
+            raise PolicyViolation("rollback target is already active")
+        self.verify_for_activation(target)
+        current = uow.models.active(kind)
+        from_info = {"id": current.id, "version": current.version} if current is not None else None
+        uow.models.activate(target, actor_id=approval.checker_id or "")
+        uow.audit.append(
+            actor=approval.checker_id or "unknown",
+            actor_role="ADMIN",
+            action="model.rolled_back",
+            resource_type="model_version",
+            resource_id=target.id,
+            payload={
+                "kind": kind,
+                "from": from_info,
+                "to": {"id": target.id, "version": target.version},
+                "approval_id": approval.id,
+            },
+        )
+        return target
 
     # ------------------------------------------------------------------
     def suspend(self, *, model_id: str, actor: Any) -> ModelVersion:

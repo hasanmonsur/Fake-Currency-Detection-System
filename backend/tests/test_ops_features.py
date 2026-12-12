@@ -395,6 +395,117 @@ def test_learning_sample_update_and_delete(ops_client):
     assert not blob.exists()  # unreferenced image blob purged with the sample
 
 
+def test_activation_check_and_checker_rollback(ops_client):
+    import json
+    from urllib.parse import quote
+
+    from banknoteai.application.models import canonical_manifest_bytes
+    from banknoteai.infrastructure.security.crypto import (
+        generate_signing_keypair,
+        sha256_hex,
+        sign_bytes,
+    )
+
+    client = ops_client  # admin = maker
+    maker_headers = dict(client.headers)
+    key = generate_signing_keypair()
+    client.app.state.settings.pinned_model_public_keys = [key.public_pem().decode()]
+    created = client.post(
+        "/api/v1/users/",
+        json={
+            "username": "checker2",
+            "email": "checker2@example.test",
+            "password": "checker2-pass-12345",
+            "must_change_password": False,
+            "role": "ADMIN",
+        },
+    )
+    assert created.status_code == 201, created.text
+    checker_token = client.post(
+        "/api/v1/auth/login",
+        json={"username": "checker2", "password": "checker2-pass-12345"},
+    ).json()["access_token"]
+
+    def register(version: str) -> str:
+        artifact = f"artifact-v{version}".encode()
+        manifest = {
+            "name": "rb-test",
+            "version": version,
+            "kind": "classifier",
+            "artifact_sha256": sha256_hex(artifact),
+            "profile_key": "BDT:100:2023",
+        }
+        signature = sign_bytes(key.private_key_pem, canonical_manifest_bytes(manifest))
+        r = client.post(
+            "/api/v1/models/register?signature=" + quote(signature, safe=""),
+            files={
+                "manifest": ("manifest.json", json.dumps(manifest).encode(), "application/json"),
+                "artifact": ("test.onnx", artifact, "application/octet-stream"),
+            },
+        )
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    def status_of(model_id: str) -> str:
+        client.headers.update(maker_headers)
+        models = client.get("/api/v1/models/").json()
+        items = models.get("items", models) if isinstance(models, dict) else models
+        return next(m["status"] for m in items if m["id"] == model_id)
+
+    v1, v2 = register("1"), register("2")
+
+    check1 = client.get(f"/api/v1/models/{v1}/activation-check")
+    assert check1.status_code == 200, check1.text
+    assert check1.json()["eligible"] is True
+    assert any(c["name"] == "profile_binding" and c["ok"] for c in check1.json()["checks"])
+    assert client.get("/api/v1/models/nope-id/activation-check").status_code == 404
+
+    client.headers["Authorization"] = f"Bearer {checker_token}"
+    assert client.post(f"/api/v1/models/activate/{v1}").json()["status"] == "ACTIVE"
+    assert client.post(f"/api/v1/models/activate/{v2}").json()["status"] == "ACTIVE"
+    assert status_of(v1) == "SUPERSEDED"
+    active_check = client.get(f"/api/v1/models/{v2}/activation-check").json()
+    assert active_check["eligible"] is False  # already active
+
+    client.headers.update(maker_headers)
+    proposed = client.post("/api/v1/models/rollback/classifier")
+    assert proposed.status_code == 202, proposed.text
+    assert proposed.json()["kind"] == "model.rollback"
+    assert proposed.json()["payload"]["to_model_id"] == v1
+    assert client.post("/api/v1/models/rollback/classifier").status_code == 400  # duplicate
+
+    # The maker cannot approve their own rollback proposal.
+    assert (
+        client.post(
+            f"/api/v1/approvals/{proposed.json()['id']}/decide",
+            json={"approve": True, "comment": "self-approve attempt"},
+        ).status_code
+        == 400
+    )
+
+    client.headers["Authorization"] = f"Bearer {checker_token}"
+    decided = client.post(
+        f"/api/v1/approvals/{proposed.json()['id']}/decide",
+        json={"approve": True, "comment": "rollback approved"},
+    )
+    assert decided.status_code == 200 and decided.json()["status"] == "APPROVED"
+    assert status_of(v1) == "ACTIVE"
+    assert status_of(v2) == "SUPERSEDED"  # consistent demotion, no one-off state
+
+    # Ping-pong: rolling back again restores v2.
+    client.headers.update(maker_headers)
+    proposed2 = client.post("/api/v1/models/rollback/classifier")
+    assert proposed2.status_code == 202, proposed2.text
+    assert proposed2.json()["payload"]["to_model_id"] == v2
+    client.headers["Authorization"] = f"Bearer {checker_token}"
+    decided2 = client.post(
+        f"/api/v1/approvals/{proposed2.json()['id']}/decide",
+        json={"approve": True, "comment": "rollback back approved"},
+    )
+    assert decided2.status_code == 200
+    assert status_of(v2) == "ACTIVE"
+
+
 def _draft_profile(denomination: int, notes: str = "cert draft") -> dict:
     return {
         "schema_version": 1,

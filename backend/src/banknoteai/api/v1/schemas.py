@@ -192,6 +192,18 @@ class ApprovalUpdateRequest(BaseModel):
     payload: dict[str, Any]
 
 
+class ActivationCheckItem(BaseModel):
+    name: str
+    ok: bool
+    detail: str
+
+
+class ActivationCheckResponse(BaseModel):
+    model_id: str
+    eligible: bool
+    checks: list[ActivationCheckItem]
+
+
 class ModelVersionResponse(BaseModel):
     id: str
     name: str

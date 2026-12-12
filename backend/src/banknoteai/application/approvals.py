@@ -153,6 +153,8 @@ class ApprovalService:
                     self.registry_service.apply_approval(approval, uow=uow)
                 elif approval.kind == "model.activate":
                     self.model_service.apply_activation(approval, uow=uow)
+                elif approval.kind == "model.rollback":
+                    self.model_service.apply_rollback(approval, uow=uow)
                 else:  # pragma: no cover - guarded at creation
                     raise PolicyViolation(f"unsupported approval kind {approval.kind}")
 
