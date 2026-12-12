@@ -506,6 +506,53 @@ def test_activation_check_and_checker_rollback(ops_client):
     assert status_of(v2) == "ACTIVE"
 
 
+def test_registration_rejects_unregistered_profile_binding(ops_client):
+    # Regression: models bound to a deleted/unknown profile (the old
+    # INR-bound demos) must be refused at registration, and a BDT-bound
+    # registration must pass the activation check end-to-end.
+    import json
+    from urllib.parse import quote
+
+    from banknoteai.application.models import canonical_manifest_bytes
+    from banknoteai.infrastructure.security.crypto import (
+        generate_signing_keypair,
+        sha256_hex,
+        sign_bytes,
+    )
+
+    client = ops_client
+    key = generate_signing_keypair()
+    client.app.state.settings.pinned_model_public_keys = [key.public_pem().decode()]
+
+    def register(profile_key: str, version: str):
+        artifact = f"artifact-{version}".encode()
+        manifest = {
+            "name": "binding-test",
+            "version": version,
+            "kind": "classifier",
+            "artifact_sha256": sha256_hex(artifact),
+            "profile_key": profile_key,
+        }
+        signature = sign_bytes(key.private_key_pem, canonical_manifest_bytes(manifest))
+        return client.post(
+            "/api/v1/models/register?signature=" + quote(signature, safe=""),
+            files={
+                "manifest": ("manifest.json", json.dumps(manifest).encode(), "application/json"),
+                "artifact": ("test.onnx", artifact, "application/octet-stream"),
+            },
+        )
+
+    rejected = register("BDT:999:2099", "bad1")
+    assert rejected.status_code == 400, rejected.text
+    assert "BDT:999:2099" in rejected.text
+
+    accepted = register("BDT:100:2023", "good1")
+    assert accepted.status_code == 201, accepted.text
+    check = client.get(f"/api/v1/models/{accepted.json()['id']}/activation-check")
+    assert check.status_code == 200
+    assert check.json()["eligible"] is True
+
+
 def test_cron_job_edit_reset_delete_restore(ops_client):
     client = ops_client
     detail = client.get("/api/v1/system/jobs/folder-ingest")

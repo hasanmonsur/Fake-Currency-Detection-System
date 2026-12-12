@@ -53,7 +53,7 @@ def main():
     parser.add_argument("--maker", default="admin")
     parser.add_argument("--checker", default="admin2")
     parser.add_argument("--activate", default="efficientnet_b3")
-    parser.add_argument("--profile-key", default="INR:500:2016")
+    parser.add_argument("--profile-key", default="BDT:500:2023")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -84,9 +84,7 @@ def main():
     )
 
     arch_dirs = sorted(
-        p
-        for p in args.root.iterdir()
-        if p.is_dir() and (p / "screening.onnx").is_file()
+        p for p in args.root.iterdir() if p.is_dir() and (p / "screening.onnx").is_file()
     )
     if not arch_dirs:
         raise SystemExit(f"no trained bundles found under {args.root}")
@@ -127,18 +125,14 @@ def main():
             comment=f"Demo activation of {directory.name} (synthetic smoke weights)",
         )
         registered.append((directory.name, model.name, model.version))
-        print(
-            f"[{directory.name}] registered + approved -> {model.name} {model.version}"
-        )
+        print(f"[{directory.name}] registered + approved -> {model.name} {model.version}")
 
     active = service.active("classifier")
     print(
         json.dumps(
             {
                 "registered_now": registered,
-                "active_classifier": f"{active.name}@{active.version}"
-                if active
-                else None,
+                "active_classifier": f"{active.name}@{active.version}" if active else None,
             },
             indent=2,
         )
