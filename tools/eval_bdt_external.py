@@ -159,6 +159,9 @@ def main() -> int:
                 "file": str(path),
                 "label": "counterfeit" if label == 1 else "genuine",
                 "denomination": denomination,
+                # This dataset's counterfeits are mostly augmented copies of a
+                # handful of originals; keep the distinction visible in metrics.
+                "augmented_file": path.name.lower().startswith("augmented"),
                 "counterfeit_probability": round(float(prediction.get("counterfeit", 0.0)), 6),
             }
         )
@@ -175,6 +178,18 @@ def main() -> int:
             if row["denomination"] == denomination
         ]
         by_denomination[str(denomination)] = _metrics(subset)
+
+    by_augmented: dict[str, dict] = {}
+    for name, predicate in (
+        ("original_files_only", lambda row: not row["augmented_file"]),
+        ("augmented_files_only", lambda row: row["augmented_file"]),
+    ):
+        subset = [
+            (1 if row["label"] == "counterfeit" else 0, row["counterfeit_probability"])
+            for row in scored
+            if predicate(row)
+        ]
+        by_augmented[name] = _metrics(subset)
 
     covered = sorted(getattr(runtime, "denominations", set()))
 
@@ -202,6 +217,7 @@ def main() -> int:
             "is a different operating point and is not reproduced here",
         },
         "by_denomination_at_0.5": by_denomination,
+        "by_file_kind_at_0.5": by_augmented,
         "caveats": [
             (
                 "External image framing (whole note vs segment view) may differ from training framing; "
@@ -211,7 +227,10 @@ def main() -> int:
                 "Both datasets originate from Daffodil International University; physical-note overlap "
                 "with JaalTaka training notes cannot be excluded from folder names alone."
             ),
-            "Counterfeit sample is small (87 published images); counterfeit recall has wide uncertainty.",
+            (
+                "Counterfeit sample is small (87 published files, most of them augmented copies of "
+                "few originals); counterfeit recall has wide uncertainty. See by_file_kind_at_0.5."
+            ),
             "This diagnostic does not convert the bundle into a commercial authentication claim.",
         ],
         "predictions": scored,
@@ -223,6 +242,7 @@ def main() -> int:
                 "skipped": skipped,
                 "overall_at_0.5": report["overall_at_0.5"],
                 "by_denomination_at_0.5": by_denomination,
+                "by_file_kind_at_0.5": by_augmented,
             },
             indent=2,
         )
