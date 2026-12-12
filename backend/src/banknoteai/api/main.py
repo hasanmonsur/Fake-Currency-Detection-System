@@ -28,6 +28,7 @@ from ..infrastructure.db.session import (
 )
 from ..infrastructure.db.uow import SqlUnitOfWork
 from ..infrastructure.registry_provider import seed_profiles
+from .v1 import agent_ws as v1_agent_ws
 from .v1 import approvals as v1_approvals
 from .v1 import audit as v1_audit
 from .v1 import auth as v1_auth
@@ -273,6 +274,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(v1_approvals.router, prefix="/api/v1/approvals", tags=["approvals"])
     app.include_router(v1_users.router, prefix="/api/v1/users", tags=["users"])
     app.include_router(v1_captures.router, prefix="/api/v1/captures", tags=["captures"])
+    app.include_router(v1_agent_ws.router, prefix="/api/v1/agent", tags=["agent"])
     app.include_router(v1_learning.router, prefix="/api/v1", tags=["learning", "ocr"])
     app.include_router(v1_system.router, prefix="/api/v1/system", tags=["system"])
 

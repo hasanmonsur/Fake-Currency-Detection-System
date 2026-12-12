@@ -111,6 +111,26 @@ def analyze(
 ):
     try:
         row, _ = auth.analyze_session(session_id=session_id, actor=actor)
-        return _to_response(row, actor)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Best-effort live push to the capturing agent (offline agent = no-op).
+    try:
+        if row.device_id:
+            from .agent_ws import agent_hub
+
+            agent_hub.publish(
+                row.device_id,
+                {
+                    "type": "decision.result",
+                    "session_id": session_id,
+                    "decision": {
+                        "id": row.id,
+                        "result": row.result,
+                        "profile_key": row.profile_key,
+                        "evidence_score": row.evidence_score,
+                    },
+                },
+            )
+    except Exception:  # noqa: BLE001 - push must never fail an analysis
+        pass
+    return _to_response(row, actor)
