@@ -12,6 +12,7 @@
 backend/data/*.db*
 backend/data/evidence/
 backend/data/models/
+backend/data/ocr-models/
 backend/data/reports/
 backend/dist/
 backend/build/

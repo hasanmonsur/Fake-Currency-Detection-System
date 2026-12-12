@@ -463,7 +463,19 @@ class VisionPipeline:
             return self._evidence(
                 feature, EvidenceStatus.UNAVAILABLE, "classifier returned no prediction"
             )
-        expected_label = f"{profile.code}_{profile.denomination}_{profile.series}"
+        config = getattr(self.classifier, "config", {}) or {}
+        if config.get("task") == "denomination":
+            # Multi-denomination classifier: labels are bare denominations.
+            candidates = (
+                str(profile.denomination),
+                f"{profile.code}_{profile.denomination}",
+                f"{profile.code}_{profile.denomination}_{profile.series}",
+            )
+            expected_label = next(
+                (c for c in candidates if c in prediction), str(profile.denomination)
+            )
+        else:
+            expected_label = f"{profile.code}_{profile.denomination}_{profile.series}"
         confidence = float(prediction.get(expected_label, 0.0))
         top_label = max(prediction, key=prediction.get)
         top_score = float(prediction[top_label])

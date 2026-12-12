@@ -105,6 +105,29 @@ counterfeit screened-genuine count and its one-sided 95% bound
 (`1 - 0.05^(1/n)`; claiming ≤0.1% false-accept needs ≥2,995 independent
 counterfeit notes with zero false accepts).
 
+### Denomination classifier (CC0 Bangla-Money dataset)
+
+`tools/train_bdt_denomination.py` trains a MobileNetV3-Small denomination
+classifier (9 classes: 1, 2, 5, 10, 20, 50, 100, 500, 1000) on the CC0-1.0
+[Bangla-Money-Dataset](https://github.com/nsojib/Bangla-Money-Dataset)
+(1,646 Training + 333 Testing phone photos; clone to `.local/bangla-money`):
+
+```powershell
+.local/ml-venv/Scripts/python tools/train_bdt_denomination.py `
+  --dataset-root .local/bangla-money --output .local/bdt-denom-out --epochs 6
+```
+
+The export manifest carries `runtime.task = "denomination"` with bare
+denomination labels; the vision pipeline compares the prediction against the
+verified profile's denomination (PASS on confident match, FAIL on confident
+mismatch, INCONCLUSIVE otherwise). This detects **denomination only** — it is
+not an authenticity judgement. Register it bound to any live BDT profile
+(e.g. `BDT:100:2023`) via §6; held-out accuracy is reported in `report.json`
+against the dataset's own Testing split (same-physical-note leakage across
+that split is possible, so treat it as an engineering benchmark). Note the
+system Python cannot export ONNX (protobuf gencode/runtime mismatch) — always
+train with `.local/ml-venv`.
+
 ## 5. Train anomaly models (genuine-only)
 
 ```powershell
@@ -159,7 +182,7 @@ validation so the operating point separates wear from suspicious evidence.
 
 The Learn page OCR (`POST /api/v1/ocr/read`, `vision/ocr.py`) merges two offline engines:
 
-- **RapidOCR** (bundled PP-OCR models) — Latin/digits primary engine; reads taka serials well even on small images.
+- **RapidOCR** (bundled PP-OCR models) — Latin/digits primary engine; reads taka serials well even on small images. When vendored ONNX files exist under `backend/data/ocr-models/ppocrv5/` (PP-OCRv5 detector + English recognizer converted to ONNX, Apache-2.0 via monkt/paddleocr-onnx), the engine upgrades to them automatically — in fixture A/B tests the v5 detector reads small denomination numerals (500/100/1000) that the bundled v4 detector misses. PP-OCRv5 has no Bengali recognizer, so Bengali script still comes from EasyOCR below.
 - **EasyOCR (`bn`+`en`, optional)** — adds Bengali-script lines RapidOCR cannot read. Install with `pip install easyocr` (plus `scikit-image`); models download once into `~/.EasyOCR` on first use, so pre-download them during image build for offline deployments. Lines merge only when they contain Bengali script (confidence ≥ 0.30, replacing overlapping Latin misreads) or high-confidence English (≥ 0.70, non-overlapping), so degraded images are not polluted.
 
 Bengali *digits* (০-৯) are normalized to ASCII for serial candidates in both engines. Accuracy on real notes must be validated on qualified high-resolution scans (Phase 3): the bundled 236×145 web fixtures are below readable resolution for Bengali glyphs, which is why the demo sample yields Latin/digit lines only. A Tesseract `ben+eng` adapter remains a documented alternative where the system binary and traineddata are provisioned.

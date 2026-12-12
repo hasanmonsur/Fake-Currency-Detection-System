@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -142,6 +143,23 @@ _OCR_ENGINE = None
 _OCR_FAILED = False
 
 
+def _make_engine():
+    """RapidOCR engine, upgraded to PP-OCRv5 det/rec ONNX when vendored locally.
+
+    The bundled PP-OCRv4 English model misses small denomination numerals on
+    low-resolution note photos; the PP-OCRv5 detector (Apache-2.0, via the
+    monkt/paddleocr-onnx conversion) reads them reliably in A/B fixture tests.
+    Falls back to the package defaults when the vendored files are absent.
+    """
+    from rapidocr_onnxruntime import RapidOCR
+
+    root = Path(__file__).resolve().parents[3] / "data" / "ocr-models" / "ppocrv5"
+    det, rec, keys = root / "det.onnx", root / "en_rec.onnx", root / "en_dict.txt"
+    if det.is_file() and rec.is_file() and keys.is_file():
+        return RapidOCR(det_model_path=str(det), rec_model_path=str(rec), rec_keys_path=str(keys))
+    return RapidOCR()
+
+
 def get_ocr_engine():
     """Return the shared RapidOCR engine, or None when unavailable (offline bundles)."""
     global _OCR_ENGINE, _OCR_FAILED
@@ -149,9 +167,7 @@ def get_ocr_engine():
         return None
     if _OCR_ENGINE is None:
         try:  # pragma: no cover - depends on optional package
-            from rapidocr_onnxruntime import RapidOCR
-
-            _OCR_ENGINE = RapidOCR()
+            _OCR_ENGINE = _make_engine()
         except Exception:  # pragma: no cover
             _OCR_FAILED = True
             return None
@@ -171,9 +187,7 @@ def read_serial(
         return None
     if _OCR_ENGINE is None:
         try:  # pragma: no cover - depends on optional package
-            from rapidocr_onnxruntime import RapidOCR
-
-            _OCR_ENGINE = RapidOCR()
+            _OCR_ENGINE = _make_engine()
         except Exception:  # pragma: no cover
             _OCR_FAILED = True
             return None

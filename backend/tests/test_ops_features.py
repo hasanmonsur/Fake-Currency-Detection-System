@@ -553,6 +553,65 @@ def test_registration_rejects_unregistered_profile_binding(ops_client):
     assert check.json()["eligible"] is True
 
 
+def test_pipeline_denomination_classifier_task():
+    import numpy as np
+
+    from banknoteai.registry.loader import profile_from_dict
+    from banknoteai.vision.pipeline import VisionPipeline
+    from banknoteai.vision.templates import FileSystemTemplateRepository
+
+    class FakeDenomRuntime:
+        name = "fake-denomination:1"
+        config = {"task": "denomination"}
+
+        def __init__(self, prediction):
+            self.prediction = prediction
+
+        def classify(self, image):
+            return dict(self.prediction)
+
+        def score(self, image):
+            return 0.0
+
+    profile = profile_from_dict(
+        {
+            "schema_version": 1,
+            "code": "BDT",
+            "denomination": 100,
+            "series": "2023",
+            "features": [
+                {
+                    "id": "classifier.denomination",
+                    "kind": "CLASSIFIER",
+                    "mandatory": True,
+                    "weight": 1.0,
+                    "params": {"min_confidence": 0.6},
+                }
+            ],
+        }
+    )
+    image = np.zeros((60, 120, 3), dtype=np.uint8)
+
+    def evidence_for(prediction):
+        pipeline = VisionPipeline(
+            templates=FileSystemTemplateRepository("/nonexistent-templates"),
+            enable_ocr=False,
+            classifier=FakeDenomRuntime(prediction),
+        )
+        outcome = pipeline.verify(profile, image)
+        return next(e for e in outcome.evidence if e.feature_id == "classifier.denomination")
+
+    from banknoteai.domain.enums import EvidenceStatus
+
+    matched = evidence_for({"100": 0.92, "500": 0.08})
+    assert matched.status is EvidenceStatus.PASS
+    assert "100" in matched.detail
+    mismatched = evidence_for({"500": 0.95, "100": 0.05})
+    assert mismatched.status is EvidenceStatus.FAIL
+    uncertain = evidence_for({"100": 0.4, "500": 0.35, "50": 0.25})
+    assert uncertain.status is EvidenceStatus.INCONCLUSIVE
+
+
 def test_model_delete_guards_and_purges(ops_client):
     import json
     from urllib.parse import quote
