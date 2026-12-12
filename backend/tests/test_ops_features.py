@@ -612,6 +612,138 @@ def test_pipeline_denomination_classifier_task():
     assert uncertain.status is EvidenceStatus.INCONCLUSIVE
 
 
+def test_pipeline_authenticity_multiview_aggregation():
+    import numpy as np
+
+    from banknoteai.domain.enums import EvidenceStatus
+    from banknoteai.registry.loader import profile_from_dict
+    from banknoteai.vision.pipeline import VisionPipeline
+    from banknoteai.vision.templates import FileSystemTemplateRepository
+
+    class FakeAuthRuntime:
+        name = "fake-authenticity:1"
+        config = {"task": "authenticity"}
+
+        def __init__(self, probs):
+            self.probs = probs
+            self.calls = 0
+
+        def classify(self, image):
+            p = self.probs[self.calls % len(self.probs)]
+            self.calls += 1
+            return {"genuine": 1.0 - p, "counterfeit": p}
+
+        def score(self, image):
+            return 0.0
+
+    profile = profile_from_dict(
+        {
+            "schema_version": 1,
+            "code": "BDT",
+            "denomination": 500,
+            "series": "2023",
+            "features": [
+                {
+                    "id": "authenticity.multiview",
+                    "kind": "AUTHENTICITY",
+                    "mandatory": True,
+                    "weight": 1.5,
+                    "params": {
+                        "min_views": 3,
+                        "counterfeit_threshold": 0.8,
+                        "genuine_threshold": 0.2,
+                        "genuine_max_view": 0.4,
+                    },
+                }
+            ],
+        }
+    )
+    image = np.zeros((60, 120, 3), dtype=np.uint8)
+
+    def evidence_for(probs, view_count=3):
+        pipeline = VisionPipeline(
+            templates=FileSystemTemplateRepository("/nonexistent-templates"),
+            enable_ocr=False,
+            authenticity=FakeAuthRuntime(probs),
+        )
+        outcome = pipeline.verify(profile, image, views=[image] * view_count)
+        return next(e for e in outcome.evidence if e.feature_id == "authenticity.multiview")
+
+    counterfeit = evidence_for([0.90, 0.85, 0.95])
+    assert counterfeit.status is EvidenceStatus.FAIL
+    assert counterfeit.metrics["mean_counterfeit"] == round((0.90 + 0.85 + 0.95) / 3, 6)
+
+    genuine = evidence_for([0.05, 0.10, 0.15])
+    assert genuine.status is EvidenceStatus.PASS
+
+    ambiguous = evidence_for([0.55, 0.45, 0.50])
+    assert ambiguous.status is EvidenceStatus.INCONCLUSIVE
+
+    # A single sharply-counterfeit view must not be averaged into a PASS.
+    mixed = evidence_for([0.95, 0.05, 0.05])
+    assert mixed.status is EvidenceStatus.INCONCLUSIVE
+
+    no_views = evidence_for([0.90], view_count=0)
+    assert no_views.status is EvidenceStatus.UNAVAILABLE
+
+    too_few = evidence_for([0.90], view_count=1)
+    assert too_few.status is EvidenceStatus.INCONCLUSIVE
+    assert "at least 3" in too_few.detail
+
+    # A model trained on a subset of denominations must abstain elsewhere.
+    class NarrowAuthRuntime(FakeAuthRuntime):
+        denominations = {500}
+
+    thousands = profile_from_dict(
+        {
+            "schema_version": 1,
+            "code": "BDT",
+            "denomination": 1000,
+            "series": "2023",
+            "features": [
+                {
+                    "id": "authenticity.multiview",
+                    "kind": "AUTHENTICITY",
+                    "mandatory": True,
+                    "weight": 1.5,
+                    "params": {"min_views": 1},
+                }
+            ],
+        }
+    )
+    pipeline = VisionPipeline(
+        templates=FileSystemTemplateRepository("/nonexistent-templates"),
+        enable_ocr=False,
+        authenticity=NarrowAuthRuntime([0.9]),
+    )
+    outcome = pipeline.verify(thousands, image, views=[image] * 3)
+    evidence = next(e for e in outcome.evidence if e.feature_id == "authenticity.multiview")
+    assert evidence.status is EvidenceStatus.UNAVAILABLE
+    assert "abstains" in evidence.detail
+
+
+def test_analyze_multiview_endpoint_stores_all_views(ops_client):
+    client = ops_client
+    files = [("files", (f"view{i}.png", _solid_png(), "image/png")) for i in range(1, 4)]
+    response = client.post(
+        "/api/v1/decisions/analyze-multiview?profile_key=BDT:500:2023", files=files
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["profile_key"] == "BDT:500:2023"
+    assert len(body["evidence_refs"]) == 3
+    assertion = {evidence["feature_id"]: evidence["status"] for evidence in body["evidence"]}
+    assert "authenticity.multiview" in assertion
+    # No authenticity model is registered in the test app, so the multi-view
+    # feature must abstain rather than guess.
+    assert assertion["authenticity.multiview"] == "UNAVAILABLE"
+
+    too_many = client.post(
+        "/api/v1/decisions/analyze-multiview?profile_key=BDT:500:2023", files=files * 3
+    )
+    assert too_many.status_code == 400
+
+
 def test_model_delete_guards_and_purges(ops_client):
     import json
     from urllib.parse import quote

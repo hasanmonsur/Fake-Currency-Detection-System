@@ -28,6 +28,12 @@ class OnnxRuntime:
         self.resize_mode = self.config.get("resize_mode", "stretch")
         if self.resize_mode not in ("stretch", "letterbox"):
             raise ValueError("unsupported resize mode")
+        # Optional denomination coverage. An authenticity model trained on a
+        # subset of denominations must abstain on the others rather than score
+        # an out-of-distribution note.
+        self.denominations = {
+            int(value) for value in self.config.get("denominations", []) if str(value).strip()
+        }
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         self.session = ort.InferenceSession(

@@ -272,6 +272,102 @@ class AuthenticationService:
         return record, decision
 
     # ------------------------------------------------------------------
+    def analyze_multiview(
+        self,
+        *,
+        profile_key: str,
+        views: Sequence[tuple[bytes, str]],
+        actor: Any,
+        device_id: str | None = None,
+        routing_info: dict[str, Any] | None = None,
+    ) -> tuple[DecisionRecord, Decision]:
+        """Analyze a note from several security-feature views (1-6 images).
+
+        This is the only path that can evaluate an ``AUTHENTICITY`` feature: the
+        single-image analyze path deliberately leaves it UNAVAILABLE because a
+        whole-note photo is not interchangeable with the close-up views the
+        authenticity model was trained on.
+        """
+        if not views:
+            raise PolicyViolation("at least one view is required")
+        if len(views) > 6:
+            raise PolicyViolation("at most six views may be submitted per note")
+        decoded: list[np.ndarray] = []
+        stored_all = []
+        for data, content_type in views:
+            if not data or len(data) > self.max_upload_bytes:
+                raise PolicyViolation("image size outside permitted range")
+            if content_type not in self.allowed_image_types:
+                raise PolicyViolation("unsupported image type")
+            decoded.append(_decode_image(data))
+            stored_all.append(self.evidence_store.put(data, content_type=content_type))
+        profile = self.profiles.get(profile_key)
+        with self.uow_factory() as uow:
+            from ..infrastructure.db.models import EvidenceObject
+
+            for stored in stored_all:
+                if uow.evidence_objects.by_sha(stored.sha256) is None:
+                    uow.evidence_objects.add(
+                        EvidenceObject(
+                            sha256=stored.sha256,
+                            storage_key=stored.storage_key,
+                            content_type=stored.content_type,
+                            size_bytes=stored.size_bytes,
+                            encrypted=stored.encrypted,
+                        )
+                    )
+            uow.commit()
+
+        quality = _multiview_quality(decoded)
+        evidence: list[Evidence] = []
+        if profile is not None:
+            outcome = self.pipeline.verify(profile, decoded[0], views=decoded)
+            evidence = outcome.evidence
+            context = DecisionContext(
+                authentication_authorized=False,
+                image_quality_ok=bool(quality["ok"]),
+                image_quality_score=quality["score"],
+                image_quality_detail="; ".join(quality["reasons"])
+                or f"{len(decoded)} views captured",
+                acquisition_complete=True,
+                routing=dict(routing_info or {}),
+            )
+            decision = self.engine.evaluate(
+                DecisionRequest(
+                    context=context,
+                    evidence=evidence,
+                    mandatory_feature_ids=[f.id for f in profile.mandatory_features],
+                    weights=profile.weights,
+                    policy=profile.policy,
+                    profile_key=profile.key,
+                    minimum_confidence=self.min_confidence,
+                )
+            )
+        else:
+            context = DecisionContext(
+                authentication_authorized=False,
+                device_status=DeviceStatus.OFFLINE,
+                currency_supported=False,
+                unsupported_reason=f"currency profile {profile_key} is not in the approved registry",
+                routing=dict(routing_info or {}),
+            )
+            decision = self._unsupported_decision(profile_key, quality)
+
+        record = self._persist(
+            decision=decision,
+            context=context,
+            profile=profile,
+            profile_key=profile_key,
+            actor=actor,
+            device_id=device_id,
+            session_id=None,
+            evidence_refs=[stored.storage_key for stored in stored_all],
+            image_sha256=stored_all[0].sha256,
+            quality=quality,
+        )
+        return record, decision
+
+    # ------------------------------------------------------------------
     def _context(
         self,
         profile,
@@ -804,6 +900,36 @@ def _decode_image(data: bytes) -> np.ndarray:
     if image is None:
         raise PolicyViolation("stored frame is not a decodable image")
     return image
+
+
+def _multiview_quality(views: Sequence[np.ndarray]) -> dict[str, Any]:
+    """Minimal per-view quality gate for security-feature crops.
+
+    The full-note preprocessor quality heuristics assume a whole banknote; they
+    are not meaningful for tight security-feature views. Here we require a
+    usable resolution and at least one reasonably sharp view, and keep the
+    measurements in the decision record for audit.
+    """
+    reasons: list[str] = []
+    ok = True
+    min_side = min(min(int(v.shape[0]), int(v.shape[1])) for v in views)
+    if min_side < 120:
+        ok = False
+        reasons.append(f"smallest view side {min_side}px is below the 120px minimum")
+    sharpness = [
+        float(cv2.Laplacian(cv2.cvtColor(v, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var()) for v in views
+    ]
+    if max(sharpness) < 20.0:
+        ok = False
+        reasons.append("all views look blurry (max Laplacian variance below 20)")
+    return {
+        "ok": ok,
+        "score": round(min(1.0, min_side / 480.0), 4),
+        "reasons": reasons,
+        "views": len(views),
+        "min_side_px": min_side,
+        "sharpness": [round(s, 2) for s in sharpness],
+    }
 
 
 def _parse_measurement(data: bytes) -> dict[str, float] | None:

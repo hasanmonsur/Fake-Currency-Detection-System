@@ -88,7 +88,7 @@ def vision_pipeline_provider(
         require_commercial_release=settings.env in ("prod", "production", "staging"),
     )
     runtimes = {}
-    for kind in ("classifier", "anomaly"):
+    for kind in ("classifier", "anomaly", "authenticity"):
         active = service.active(kind)
         if active is None:
             continue
@@ -110,6 +110,7 @@ def vision_pipeline_provider(
         enable_ocr=settings.enable_ocr,
         classifier=runtimes.get("classifier"),
         anomaly=runtimes.get("anomaly"),
+        authenticity=runtimes.get("authenticity"),
     )
 
 

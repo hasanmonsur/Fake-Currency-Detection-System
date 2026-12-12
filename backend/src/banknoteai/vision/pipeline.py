@@ -53,6 +53,15 @@ class AnomalyRuntime(Protocol):
         """Return an anomaly score in [0, 1]; higher means more abnormal."""
 
 
+class AuthenticityRuntime(Protocol):
+    """Per-view genuine/counterfeit classifier; the pipeline aggregates views."""
+
+    name: str
+
+    def classify(self, image_bgr: np.ndarray) -> dict[str, float] | None:
+        """Return label -> probability (``genuine``/``counterfeit``) for one view."""
+
+
 @dataclass(slots=True)
 class VisionOutcome:
     evidence: list[Evidence]
@@ -72,6 +81,7 @@ class VisionPipeline:
         matcher: TemplateMatcher | None = None,
         classifier: ClassifierRuntime | None = None,
         anomaly: AnomalyRuntime | None = None,
+        authenticity: AuthenticityRuntime | None = None,
         enable_ocr: bool = True,
     ) -> None:
         self.templates = templates
@@ -79,6 +89,7 @@ class VisionPipeline:
         self.matcher = matcher or TemplateMatcher()
         self.classifier = classifier
         self.anomaly = anomaly
+        self.authenticity = authenticity
         self.enable_ocr = enable_ocr
 
     # ------------------------------------------------------------------
@@ -89,6 +100,7 @@ class VisionPipeline:
         *,
         channel_images: dict[CaptureChannel, np.ndarray] | None = None,
         measurements: dict[CaptureChannel, dict[str, float]] | None = None,
+        views: list[np.ndarray] | None = None,
     ) -> VisionOutcome:
         started = time.perf_counter()
         processed = self.preprocessor.process(image_bgr, canonical_size=profile.canonical_size)
@@ -100,7 +112,7 @@ class VisionPipeline:
             t0 = time.perf_counter()
             try:
                 item = self._verify_feature(
-                    profile, feature, processed, channel_images, measurements
+                    profile, feature, processed, channel_images, measurements, views
                 )
             except Exception as exc:
                 logger.exception("verifier %s crashed", feature.id)
@@ -128,6 +140,7 @@ class VisionPipeline:
         processed: PreprocessedImage,
         channel_images: dict[CaptureChannel, np.ndarray],
         measurements: dict[CaptureChannel, dict[str, float]],
+        views: list[np.ndarray] | None,
     ) -> Evidence:
         # Numeric sensor channels (magnetic/thickness) are measurements, not images.
         if feature.kind in (EvidenceKind.MAGNETIC, EvidenceKind.THICKNESS):
@@ -144,7 +157,11 @@ class VisionPipeline:
                     "RGB evidence cannot substitute for another physical channel",
                     metrics={"channel": str(feature.channel)},
                 )
-            if feature.kind in (EvidenceKind.CLASSIFIER, EvidenceKind.ANOMALY):
+            if feature.kind in (
+                EvidenceKind.CLASSIFIER,
+                EvidenceKind.ANOMALY,
+                EvidenceKind.AUTHENTICITY,
+            ):
                 return self._evidence(
                     feature,
                     EvidenceStatus.UNAVAILABLE,
@@ -166,6 +183,8 @@ class VisionPipeline:
                 return self._verify_classifier(profile, feature, active)
             case EvidenceKind.ANOMALY:
                 return self._verify_anomaly(feature, active)
+            case EvidenceKind.AUTHENTICITY:
+                return self._verify_authenticity(profile, feature, views)
             case _:
                 return self._evidence(
                     feature,
@@ -515,6 +534,96 @@ class VisionPipeline:
             score=1.0 - min(max(score, 0.0), 1.0),
             confidence=None,
             metrics={"anomaly_score": score, "threshold": threshold, "model": self.anomaly.name},
+        )
+
+    # ------------------------------------------------------------------
+    def _verify_authenticity(
+        self, profile: CurrencyProfile, feature: FeatureSpec, views: list[np.ndarray] | None
+    ) -> Evidence:
+        """Aggregate a per-view genuine/counterfeit model across captured views.
+
+        The model scores one security-feature view at a time; screening uses the
+        mean counterfeit probability plus the maximum single-view probability so
+        one strongly counterfeit view cannot be averaged away. Thresholds are
+        profile data, not code.
+        """
+        if self.authenticity is None:
+            return self._evidence(
+                feature,
+                EvidenceStatus.UNAVAILABLE,
+                "no authenticity (genuine/counterfeit) model is deployed",
+            )
+        covered = getattr(self.authenticity, "denominations", None)
+        if covered and profile.denomination not in covered:
+            return self._evidence(
+                feature,
+                EvidenceStatus.UNAVAILABLE,
+                f"the deployed authenticity model covers denominations "
+                f"{sorted(covered)}; it abstains on {profile.denomination}",
+                metrics={
+                    "denomination": profile.denomination,
+                    "model_denominations": sorted(covered),
+                },
+            )
+        if not views:
+            return self._evidence(
+                feature,
+                EvidenceStatus.UNAVAILABLE,
+                "authenticity requires a multi-view capture; the single-image path "
+                "cannot substitute for security-feature views",
+                metrics={"views": 0},
+            )
+        params = feature.params
+        min_views = int(params.get("min_views", 1))
+        if len(views) < min_views:
+            return self._evidence(
+                feature,
+                EvidenceStatus.INCONCLUSIVE,
+                f"only {len(views)} view(s) captured; this profile requires at least "
+                f"{min_views} security-feature views",
+                metrics={"views": len(views), "min_views": min_views},
+            )
+        per_view: list[float] = []
+        for view in views:
+            prediction = self.authenticity.classify(view)
+            if not prediction:
+                return self._evidence(
+                    feature, EvidenceStatus.UNAVAILABLE, "authenticity model returned no prediction"
+                )
+            per_view.append(float(prediction.get("counterfeit", 0.0)))
+        mean_counterfeit = sum(per_view) / len(per_view)
+        max_counterfeit = max(per_view)
+        min_counterfeit = min(per_view)
+        counterfeit_threshold = float(params.get("counterfeit_threshold", 0.80))
+        genuine_threshold = float(params.get("genuine_threshold", 0.20))
+        genuine_max_view = float(params.get("genuine_max_view", 0.40))
+        if mean_counterfeit >= counterfeit_threshold:
+            status = EvidenceStatus.FAIL
+            verdict = "counterfeit indication"
+        elif mean_counterfeit <= genuine_threshold and max_counterfeit <= genuine_max_view:
+            status = EvidenceStatus.PASS
+            verdict = "no counterfeit indication"
+        else:
+            status = EvidenceStatus.INCONCLUSIVE
+            verdict = "inconclusive"
+        return self._evidence(
+            feature,
+            status,
+            f"{verdict}: {len(views)}-view mean counterfeit probability "
+            f"{mean_counterfeit:.3f} (per-view {min_counterfeit:.3f}-{max_counterfeit:.3f}; "
+            f"counterfeit>={counterfeit_threshold:.2f}, genuine<={genuine_threshold:.2f})",
+            score=1.0 - mean_counterfeit,
+            confidence=max(mean_counterfeit, 1.0 - mean_counterfeit),
+            metrics={
+                "views": len(views),
+                "per_view_counterfeit": [round(p, 6) for p in per_view],
+                "mean_counterfeit": round(mean_counterfeit, 6),
+                "max_counterfeit": round(max_counterfeit, 6),
+                "min_counterfeit": round(min_counterfeit, 6),
+                "counterfeit_threshold": counterfeit_threshold,
+                "genuine_threshold": genuine_threshold,
+                "model": self.authenticity.name,
+            },
         )
 
     # ------------------------------------------------------------------

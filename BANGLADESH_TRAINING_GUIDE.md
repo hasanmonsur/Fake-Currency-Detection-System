@@ -128,6 +128,42 @@ that split is possible, so treat it as an engineering benchmark). Note the
 system Python cannot export ONNX (protobuf gencode/runtime mismatch) — always
 train with `.local/ml-venv`.
 
+### Authenticity (genuine/counterfeit) classifier — JaalTaka
+
+`tools/train_bdt_authenticity.py` trains a MobileNetV3-Small binary
+genuine/counterfeit classifier on **JaalTaka** (Data in Brief 2025, CC BY 4.0,
+DOI `10.17632/2m7wk5cy4c.2`): 1,390 note folders (802 genuine from Sonali,
+Agrani and Rupali banks; 588 counterfeit supplied by RAB), six smartphone
+security-feature views per note, 500 and 1000 BDT only.
+
+```powershell
+.local/ml-venv/Scripts/python tools/train_bdt_authenticity.py `
+  --dataset-root C:/Users/hasan/jaaltaka/JaalTaka --output .local/bdt-auth-out --epochs 8
+```
+
+The dataset augmented 649 physical notes into 1,390 note folders, so the tool
+splits by note folder **and** audits cross-split near-duplicates with a small
+perceptual fingerprint; `report.json` records both raw and de-duplicated
+held-out accuracy, a per-note (mean-over-views) confusion matrix, a threshold
+sweep, and the chosen screening thresholds. Never quote the raw number as a
+field accuracy.
+
+Deployment is **multi-view**: the export manifest carries
+`runtime.task = "authenticity"` and `labels = ["genuine","counterfeit"]`. The
+vision pipeline scores each supplied view and aggregates the mean/max
+counterfeit probability (`authenticity.multiview` evidence, PASS / FAIL /
+INCONCLUSIVE). Only `POST /api/v1/decisions/analyze-multiview` (1–6 images)
+runs it; the single-image `/analyze` path deliberately leaves it UNAVAILABLE
+because a whole-note photo is not interchangeable with the close-up views the
+model was trained on. Register the artifact with `kind = "authenticity"` and
+bind it to a live BDT profile (`BDT:500:2023`); the model covers both 500 and
+1000 taka because those are the dataset's denominations.
+
+Honest limits: 500/1000 BDT only, counterfeit samples from a single source,
+augmentation-built fakes, geographically limited genuine sample. This is a
+research screening signal; the decision engine still never auto-PASSes and the
+commercial gate remains closed.
+
 ## 5. Train anomaly models (genuine-only)
 
 ```powershell
@@ -149,12 +185,18 @@ validation so the operating point separates wear from suspicious evidence.
    runtime config, expiry). The portal Models page (*Register a signed model
    bundle*) or `tools/register_demo_models.py --profile-key BDT:100:2023`
    submits it; registration re-verifies signature, digest, lifecycle and
-   profile binding.
+   profile binding. For an authenticity bundle use the dedicated
+   `tools/register_bdt_authenticity.py`, which copies the *measured* metrics
+   and dataset provenance out of `report.json` into the signed manifest and
+   refuses to register when no measurement exists:
+   `tools/register_bdt_authenticity.py --bundle .local/bdt-auth-out --version jaaltaka-v2 --profile-key BDT:500:2023 --approve`.
 3. A **different** administrator approves activation (Approvals page or the
    model's *Approve & activate* button). Maker-checker is enforced server-side.
 4. Verify in Analyze: classifier/anomaly evidence rows appear with the new
    model's outputs; decisions remain evidence-gated (missing mandatory
-   channels still block PASS).
+   channels still block PASS). Authenticity evidence appears only through the
+   *Counterfeit authenticity check (multi-view)* panel (1–6 security-feature
+   views); the single-image Analyze form reports it UNAVAILABLE by design.
 
 ## 7. Operate: suspend, rollback, revalidate
 

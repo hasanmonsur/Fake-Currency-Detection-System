@@ -60,6 +60,45 @@ def analyze_upload(
     return _to_response(record, actor)
 
 
+@router.post(
+    "/analyze-multiview",
+    response_model=DecisionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Analyze a note from several security-feature views (1-6 images)",
+)
+def analyze_multiview(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
+    profile_key: str,
+    files: list[UploadFile] = File(...),
+) -> DecisionResponse:
+    """Upload up to six close-up security-feature views of one note.
+
+    Unlike ``/analyze`` this path can evaluate the multi-view authenticity
+    model. It stores every view as evidence and aggregates the per-view
+    counterfeit probabilities into one decision.
+    """
+    if not files:
+        raise HTTPException(status_code=400, detail="at least one view is required")
+    if len(files) > 6:
+        raise HTTPException(status_code=400, detail="at most six views may be submitted")
+    limit = auth.max_upload_bytes
+    views: list[tuple[bytes, str]] = []
+    for upload in files:
+        data = upload.file.read(limit + 1)
+        if not data or len(data) > limit:
+            raise HTTPException(status_code=413, detail="image exceeds upload limit or is empty")
+        content_type = upload.content_type or "image/jpeg"
+        if content_type not in auth.allowed_image_types:
+            raise HTTPException(status_code=415, detail="unsupported image type")
+        views.append((data, content_type))
+    try:
+        record, decision = auth.analyze_multiview(profile_key=profile_key, views=views, actor=actor)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return _to_response(record, actor)
+
+
 @router.get("/", response_model=DecisionListResponse, summary="List decisions")
 def list_decisions(
     auth: Annotated[AuthenticationService, Depends(authentication_service)],

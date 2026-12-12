@@ -264,6 +264,23 @@ public sealed class ApiSession : IDisposable
         return await Read(response);
     }
 
+    public async Task<JsonNode> AnalyzeMultiview(
+        string profile,
+        IReadOnlyList<(byte[] Bytes, string Filename, string ContentType)> views)
+    {
+        await EnsureFresh();
+        using var form = new MultipartFormDataContent();
+        foreach (var (bytes, filename, contentType) in views)
+        {
+            var content = new ByteArrayContent(bytes);
+            content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+            form.Add(content, "files", Path.GetFileName(filename));
+        }
+        using var response = await http.PostAsync(
+            $"api/v1/decisions/analyze-multiview?profile_key={Uri.EscapeDataString(profile)}", form);
+        return await Read(response);
+    }
+
     public void Clear()
     {
         // Memory only: storage is wiped explicitly on logout and on definitive

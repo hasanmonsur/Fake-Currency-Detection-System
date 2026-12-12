@@ -8,7 +8,7 @@
   "canonical_size": [1167, 519],
   "required_channels": ["RGB_FRONT"],
   "enabled": true,
-  "notes": "PLACEHOLDER SCAFFOLD (v0.1.0) registered so Bangladeshi taka intake has a BDT identity before PLAN Phase 2 completes. No BDT feature geometry, templates, or trained model exist yet: the only mandatory verifier is the denomination classifier, which stays UNAVAILABLE/INCONCLUSIVE until a BDT model is trained and independently validated, so screening always escalates to REVIEW. Replace the series designation, geometry and thresholds with the authorized specification at Phase 2 sign-off; do not treat this scaffold as an authentication profile.",
+  "notes": "SCAFFOLD (v0.1.0) registered so Bangladeshi taka intake has a BDT identity before PLAN Phase 2 completes. Mandatory verifiers are the BDT denomination classifier (CC0 Bangla-Money data) and a multi-view genuine/counterfeit screening model (JaalTaka, 500/1000 only, experimental). Neither is a Phase 2 approved specification, the authenticity model is screening evidence only, and any missing mandatory evidence escalates to REVIEW. Replace the series designation, geometry, model provenance and thresholds with the authorized specification at Phase 2 sign-off.",
   "policy": {
     "policy_version": "bdt-1000-2023/0.1.0",
     "pass_threshold": 0.8,
@@ -23,6 +23,19 @@
       "mandatory": true,
       "weight": 1.0,
       "params": { "min_confidence": 0.6 }
+    },
+    {
+      "id": "authenticity.multiview",
+      "label": "Counterfeit authenticity (multi-view)",
+      "kind": "AUTHENTICITY",
+      "mandatory": true,
+      "weight": 1.5,
+      "params": {
+        "min_views": 3,
+        "counterfeit_threshold": 0.8,
+        "genuine_threshold": 0.2,
+        "genuine_max_view": 0.4
+      }
     },
     {
       "id": "anomaly.unseen",

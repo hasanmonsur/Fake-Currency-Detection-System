@@ -54,6 +54,7 @@ class EvidenceKind(StrEnum):
     SERIAL_FORMAT = "SERIAL_FORMAT"  # serial-number checksum/format rule
     CLASSIFIER = "CLASSIFIER"  # denomination / series model
     ANOMALY = "ANOMALY"  # unseen-abnormality model
+    AUTHENTICITY = "AUTHENTICITY"  # multi-view genuine/counterfeit model
     UV_RESPONSE = "UV_RESPONSE"
     INFRARED_RESPONSE = "INFRARED_RESPONSE"
     TRANSMITTED_LIGHT = "TRANSMITTED_LIGHT"

@@ -91,6 +91,21 @@ else
         }
         @if (previewUrl is not null) { <img class="preview-img" src="@previewUrl" alt="Selected banknote preview" /> }
         <button class="primary" disabled="@(busy || (file is null && cameraBytes is null) || fileError is not null || profile.Length == 0)" @onclick="Analyze">@(busy ? L("Analyzing evidence…") : L("Analyze evidence →"))</button></div>
+        <div class="panel"><h2>@L("Counterfeit authenticity check (multi-view)")</h2>
+        <p>@L("Upload up to six close-up security-feature views (front and back regions) of one 500 or 1000 taka note. This is the only path that can run the authenticity model; a whole-note photo is not a substitute for feature views.")</p>
+        <div class="dropzone"><InputFile id="auth-views" multiple OnChange="ChooseAuthFiles" accept="image/jpeg,image/png,image/webp" />
+        <p>@L("Select 1–6 view images, or drop them here.")<br /><small>@L("JPEG, PNG or WebP · max 25 MB each · authorized specimens only")</small></p></div>
+        @if (authError is not null) { <div class="error" role="alert">@authError</div> }
+        @if (authFiles.Any()) {
+            <div class="file-chip"><span>@authFiles.Count @L("view(s) selected") · @FormatSize(authFiles.Sum(f => f.Size))</span><button class="quiet" @onclick="ClearAuthFiles">@L("Clear")</button></div>
+            <ul class="hint">@foreach (var f in authFiles) { <li>@f.Name · @FormatSize(f.Size)</li> }</ul>
+        }
+        <button class="primary" disabled="@(busy || authFiles.Count == 0 || authError is not null || profile.Length == 0)" @onclick="AnalyzeAuthenticity">@(busy ? L("Scoring views…") : L("Check authenticity →"))</button></div>
+        @if (authAnalysis is not null)
+        {
+            <div class="banner @NextAction(authAnalysis).Css" role="status"><strong>@NextAction(authAnalysis).Title</strong>@NextAction(authAnalysis).Text</div>
+            <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="authAnalysis" Lang="@lang" ImageUrl="@null" />
+        }
         @if (analysis is not null)
         {
             <div class="banner @NextAction(analysis).Css" role="status"><strong>@NextAction(analysis).Title</strong>@NextAction(analysis).Text</div>
@@ -651,6 +666,14 @@ else
         ["Load sample taka image"] = "নমুনা টাকার ছবি লোড করুন",
         ["Demo fixture — quality gate will request a sharper retake"] = "ডেমো ফিক্সচার — মান নিয়ন্ত্রণ আরও ভালো ছবি চাইবে",
         ["Analyze evidence →"] = "প্রমাণ বিশ্লেষণ করুন →",
+        ["Counterfeit authenticity check (multi-view)"] = "নকল শনাক্তকরণ (মাল্টি-ভিউ)",
+        ["Upload up to six close-up security-feature views (front and back regions) of one 500 or 1000 taka note. This is the only path that can run the authenticity model; a whole-note photo is not a substitute for feature views."] = "একটি ৫০০ বা ১০০০ টাকার নোটের সর্বোচ্চ ছয়টি নিরাপত্তা বৈশিষ্ট্যের ক্লোজ-আপ ভিউ (সামনে ও পেছনের অংশ) আপলোড করুন। শুধু এই পথেই নকল-শনাক্তকরণ মডেল চলে; পুরো নোটের ছবি ভিউয়ের বিকল্প নয়।",
+        ["Select 1–6 view images, or drop them here."] = "১–৬টি ভিউ ছবি নির্বাচন করুন বা এখানে ড্রপ করুন।",
+        ["JPEG, PNG or WebP · max 25 MB each · authorized specimens only"] = "JPEG, PNG বা WebP · প্রতিটি সর্বোচ্চ ২৫ MB · শুধুমাত্র অনুমোদিত নমুনা",
+        ["view(s) selected"] = "টি ভিউ নির্বাচিত",
+        ["Clear"] = "মুছুন",
+        ["Scoring views…"] = "ভিউ স্কোর হচ্ছে…",
+        ["Check authenticity →"] = "নকল যাচাই করুন →",
         ["Analyzing evidence…"] = "প্রমাণ বিশ্লেষণ হচ্ছে…",
         ["Verify this result"] = "এই ফলাফল যাচাই করুন",
         ["Replay decision"] = "সিদ্ধান্ত আবার হিসাব করুন",
@@ -845,6 +868,9 @@ else
     bool showDecisionModal;
     IBrowserFile? file;
     string? fileError, previewUrl;
+    List<IBrowserFile> authFiles = [];
+    string? authError;
+    JsonNode? authAnalysis;
     IBrowserFile? learnFile;
     byte[]? learnBytes;
     string? learnPreviewUrl;
@@ -1415,6 +1441,45 @@ else
             _ => ("banner-info", "Result recorded.", "See the evidence breakdown below.")
         };
     }
+    async Task ChooseAuthFiles(InputFileChangeEventArgs e)
+    {
+        authError = null;
+        authAnalysis = null;
+        var selected = e.GetMultipleFiles().ToList();
+        if (selected.Count > 6)
+        {
+            authError = "At most six security-feature views may be selected.";
+        }
+        authFiles = selected.Take(6).ToList();
+        foreach (var selectedFile in authFiles)
+        {
+            if (selectedFile.Size > 25 * 1024 * 1024)
+                authError = $"{selectedFile.Name} exceeds the 25 MB per-view limit.";
+        }
+    }
+    void ClearAuthFiles()
+    {
+        authFiles = [];
+        authError = null;
+        authAnalysis = null;
+    }
+    async Task AnalyzeAuthenticity() => await Run(async () =>
+    {
+        if (authFiles.Count == 0) return;
+        var views = new List<(byte[] Bytes, string Filename, string ContentType)>();
+        foreach (var selectedFile in authFiles.Take(6))
+        {
+            await using var stream = selectedFile.OpenReadStream(25 * 1024 * 1024);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var contentType = string.IsNullOrWhiteSpace(selectedFile.ContentType)
+                ? "image/jpeg" : selectedFile.ContentType;
+            views.Add((memory.ToArray(), selectedFile.Name, contentType));
+        }
+        authAnalysis = await Api.AnalyzeMultiview(profile, views);
+        sessionAnalyses.Insert(0, authAnalysis);
+        while (sessionAnalyses.Count > 10) sessionAnalyses.RemoveAt(sessionAnalyses.Count - 1);
+    });
     async Task Analyze() => await Run(async () => {
         if (file is null && cameraBytes is null) return;
         JsonNode result;
