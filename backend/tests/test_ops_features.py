@@ -506,6 +506,48 @@ def test_activation_check_and_checker_rollback(ops_client):
     assert status_of(v2) == "ACTIVE"
 
 
+def test_cron_job_edit_reset_delete_restore(ops_client):
+    client = ops_client
+    detail = client.get("/api/v1/system/jobs/folder-ingest")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["enabled"] is True
+    assert detail.json()["interval_seconds"] == 3600  # fixture settings
+
+    patched = client.patch("/api/v1/system/jobs/folder-ingest", json={"interval_seconds": 777})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["interval_seconds"] == 777
+    assert (
+        client.patch("/api/v1/system/jobs/folder-ingest", json={"interval_seconds": 1}).status_code
+        == 400
+    )
+    assert client.patch("/api/v1/system/jobs/folder-ingest", json={}).status_code == 400
+
+    factory = client.app.state.session_factory
+    with factory() as session:
+        row = session.scalar(
+            select(JobSettingRecord).where(JobSettingRecord.name == "folder-ingest")
+        )
+        assert row is not None and row.interval_seconds == 777
+
+    reset = client.post("/api/v1/system/jobs/folder-ingest/reset-stats")
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["runs"] == 0 and reset.json()["last_result"] is None
+
+    assert client.delete("/api/v1/system/jobs/folder-ingest").status_code == 204
+    names = [j["name"] for j in client.get("/api/v1/system/jobs").json()]
+    assert "folder-ingest" not in names
+    assert client.get("/api/v1/system/jobs/folder-ingest").status_code == 404
+    deleted = client.get("/api/v1/system/jobs/deleted").json()["deleted"]
+    assert "folder-ingest" in [d["name"] for d in deleted]
+
+    restored = client.post("/api/v1/system/jobs/folder-ingest/restore")
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["enabled"] is True
+    assert restored.json()["interval_seconds"] == 777  # persisted interval re-applied
+    names = [j["name"] for j in client.get("/api/v1/system/jobs").json()]
+    assert "folder-ingest" in names
+
+
 def _draft_profile(denomination: int, notes: str = "cert draft") -> dict:
     return {
         "schema_version": 1,

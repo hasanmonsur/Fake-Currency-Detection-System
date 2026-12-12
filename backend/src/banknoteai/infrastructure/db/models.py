@@ -265,6 +265,8 @@ class JobSettingRecord(IdMixin, TimestampMixin, Base):
 
     name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    interval_seconds: Mapped[int | None] = mapped_column(Integer)
+    deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class AlertRuleRecord(IdMixin, TimestampMixin, Base):

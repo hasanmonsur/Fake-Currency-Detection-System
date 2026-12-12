@@ -115,18 +115,25 @@ class CronScheduler:
 
 
 def apply_persisted_states(scheduler: CronScheduler, uow_factory: Callable[[], Any]) -> None:
-    """Restore persisted on/off states into the in-memory jobs at startup."""
+    """Restore persisted on/off, interval and deleted states at startup."""
     try:
         with uow_factory() as uow:
-            rows = {row.name: row.enabled for row in uow.job_settings.all()}
+            rows = list(uow.job_settings.all())
             uow.commit()
     except Exception:  # noqa: BLE001 - scheduling must still start if the DB is unavailable here
         logger.exception("could not load persisted job states; using defaults")
         return
-    for name, enabled in rows.items():
-        job = scheduler.jobs.get(name)
-        if job is not None:
-            job.enabled = enabled
+    for row in rows:
+        if row.deleted:
+            scheduler.jobs.pop(row.name, None)
+            scheduler._locks.pop(row.name, None)  # noqa: SLF001 - same-package scheduler internals
+            continue
+        job = scheduler.jobs.get(row.name)
+        if job is None:
+            continue
+        job.enabled = row.enabled
+        if row.interval_seconds:
+            job.interval_seconds = row.interval_seconds
 
 
 def persist_job_state(

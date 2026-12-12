@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -92,6 +93,179 @@ def toggle_job(
     factory = request.app.state.session_factory
     persist_job_state(
         lambda: SqlUnitOfWork(factory), name=name, enabled=payload.enabled, actor=actor
+    )
+    return job.status()
+
+
+@router.get("/jobs/deleted", summary="List deleted (tombstoned) cron jobs available to restore")
+def list_deleted_jobs(
+    request: Request,
+    actor: Annotated[Any, Depends(require_permission("user:manage"))],
+):
+    factory = request.app.state.session_factory
+    with SqlUnitOfWork(factory) as uow:
+        names = uow.job_settings.deleted_names()
+        uow.commit()
+    return {"deleted": [{"name": name} for name in names]}
+
+
+def _scheduler_or_503(request: Request):
+    scheduler = getattr(request.app.state, "cron_scheduler", None)
+    if scheduler is None:
+        raise HTTPException(status_code=503, detail="background scheduler is not running")
+    return scheduler
+
+
+def _audit_job(
+    request: Request, actor: Any, action: str, name: str, payload: dict[str, Any]
+) -> None:
+    factory = request.app.state.session_factory
+    with SqlUnitOfWork(factory) as uow:
+        uow.audit.append(
+            actor=actor.username,
+            actor_role=actor.role,
+            action=action,
+            resource_type="cron_job",
+            resource_id=name,
+            payload=payload,
+        )
+        uow.commit()
+
+
+@router.get("/jobs/{name}", summary="Get one cron job's full status")
+def get_job(
+    name: str,
+    request: Request,
+    actor: Annotated[Any, Depends(require_permission("decision:read"))],
+):
+    scheduler = _scheduler_or_503(request)
+    job = scheduler.jobs.get(name)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"unknown cron job: {name}")
+    return {**job.status(), "deleted": False}
+
+
+class JobEditRequest(BaseModel):
+    interval_seconds: int | None = None
+    enabled: bool | None = None
+
+
+@router.patch(
+    "/jobs/{name}", summary="Edit a cron job's interval and/or on-off state (persisted, audited)"
+)
+def edit_job(
+    name: str,
+    payload: JobEditRequest,
+    request: Request,
+    actor: Annotated[Any, Depends(require_permission("user:manage"))],
+):
+    scheduler = _scheduler_or_503(request)
+    job = scheduler.jobs.get(name)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"unknown cron job: {name}")
+    if payload.interval_seconds is None and payload.enabled is None:
+        raise HTTPException(status_code=400, detail="nothing to update")
+    if payload.interval_seconds is not None and payload.interval_seconds < 5:
+        raise HTTPException(status_code=400, detail="interval_seconds must be at least 5")
+    factory = request.app.state.session_factory
+    with SqlUnitOfWork(factory) as uow:
+        if payload.interval_seconds is not None:
+            job.interval_seconds = payload.interval_seconds
+            uow.job_settings.set_interval(name, payload.interval_seconds)
+            if job.enabled:
+                job.next_run_at = datetime.now(UTC) + timedelta(seconds=payload.interval_seconds)
+        if payload.enabled is not None:
+            job.enabled = payload.enabled
+            uow.job_settings.set_enabled(name, payload.enabled)
+        uow.audit.append(
+            actor=actor.username,
+            actor_role=actor.role,
+            action="system.job_updated",
+            resource_type="cron_job",
+            resource_id=name,
+            payload={"interval_seconds": job.interval_seconds, "enabled": job.enabled},
+        )
+        uow.commit()
+    return job.status()
+
+
+@router.post("/jobs/{name}/reset-stats", summary="Reset a cron job's run statistics (audited)")
+def reset_job_stats(
+    name: str,
+    request: Request,
+    actor: Annotated[Any, Depends(require_permission("user:manage"))],
+):
+    scheduler = _scheduler_or_503(request)
+    job = scheduler.jobs.get(name)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"unknown cron job: {name}")
+    job.runs = 0
+    job.last_run_at = None
+    job.last_result = None
+    job.last_error = None
+    job.next_run_at = (
+        datetime.now(UTC) + timedelta(seconds=max(job.interval_seconds, 1)) if job.enabled else None
+    )
+    _audit_job(request, actor, "system.job_stats_reset", name, {})
+    return job.status()
+
+
+@router.delete(
+    "/jobs/{name}", status_code=204, summary="Delete a cron job (persisted tombstone, audited)"
+)
+def delete_job(
+    name: str,
+    request: Request,
+    actor: Annotated[Any, Depends(require_permission("user:manage"))],
+):
+    scheduler = _scheduler_or_503(request)
+    if scheduler.jobs.pop(name, None) is None:
+        raise HTTPException(status_code=404, detail=f"unknown cron job: {name}")
+    scheduler._locks.pop(name, None)  # noqa: SLF001 - same-package scheduler internals
+    factory = request.app.state.session_factory
+    with SqlUnitOfWork(factory) as uow:
+        uow.job_settings.set_deleted(name, True)
+        uow.audit.append(
+            actor=actor.username,
+            actor_role=actor.role,
+            action="system.job_deleted",
+            resource_type="cron_job",
+            resource_id=name,
+            payload={},
+        )
+        uow.commit()
+    return None
+
+
+@router.post(
+    "/jobs/{name}/restore", summary="Restore a deleted cron job from its factory (audited)"
+)
+def restore_job(
+    name: str,
+    request: Request,
+    actor: Annotated[Any, Depends(require_permission("user:manage"))],
+):
+    scheduler = _scheduler_or_503(request)
+    if name in scheduler.jobs:
+        raise HTTPException(status_code=400, detail=f"cron job {name} already exists")
+    factories = getattr(request.app.state, "cron_job_factories", {}) or {}
+    factory_fn = factories.get(name)
+    if factory_fn is None:
+        raise HTTPException(status_code=404, detail=f"unknown cron job: {name}")
+    factory = request.app.state.session_factory
+    with SqlUnitOfWork(factory) as uow:
+        row = uow.job_settings.by_name(name)
+        interval = row.interval_seconds if row else None
+        enabled = row.enabled if row else True
+        uow.job_settings.set_deleted(name, False)
+        uow.commit()
+    job = factory_fn()
+    if interval:
+        job.interval_seconds = interval
+    job.enabled = enabled
+    scheduler.register(job)
+    _audit_job(
+        request, actor, "system.job_restored", name, {"interval_seconds": job.interval_seconds}
     )
     return job.status()
 

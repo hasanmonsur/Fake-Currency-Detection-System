@@ -412,8 +412,14 @@ else
         <button class="primary" disabled="@busy" @onclick="FlushSync">@L("Flush outbox now →")</button></div>
         <div class="panel"><h2>@L("Background jobs (cron)")</h2><p class="hint">@L("Scheduled auto-read and check jobs running in the backend. Run now triggers an immediate execution.")</p>
         <div class="table-wrap"><table><thead><tr><th scope="col">@L("Job")</th><th scope="col">@L("Every")</th><th scope="col">@L("Last run")</th><th scope="col">@L("Next run")</th><th scope="col">@L("Last result")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
-        @foreach (var job in cronJobs) { <tr><td><span class="mono">@job["name"]</span></td><td>@job["interval_seconds"]s</td><td>@(Flag(job["enabled"]) ? "ON" : "OFF")</td><td>@FmtDate(job["last_run_at"])</td><td>@FmtDate(job["next_run_at"])</td><td><span class="mono">@(job["last_error"]?.ToString() ?? job["last_result"]?.ToString() ?? "—")</span></td><td>@if (Api.Can("user:manage")) { <button disabled="@busy" @onclick="() => ToggleJob(job)">@(Flag(job["enabled"]) ? L("Turn off") : L("Turn on"))</button> } @if (Api.Can("sync:run")) { <button disabled="@busy" @onclick="() => RunJobNow(job)">Run now</button> }</td></tr> }
-        </tbody></table>@if (!cronJobs.Any()) { <p class="empty">@L("No background jobs are running. Enable auto-ingest or sync in backend settings.")</p> }</div></div>
+        @foreach (var job in cronJobs) { <tr><td><span class="mono">@job["name"]</span></td><td>@job["interval_seconds"]s</td><td>@(Flag(job["enabled"]) ? "ON" : "OFF")</td><td>@FmtDate(job["last_run_at"])</td><td>@FmtDate(job["next_run_at"])</td><td><span class="mono">@(job["last_error"]?.ToString() ?? job["last_result"]?.ToString() ?? "—")</span></td><td>@if (Api.Can("user:manage")) { <button disabled="@busy" @onclick="() => ToggleJob(job)">@(Flag(job["enabled"]) ? L("Turn off") : L("Turn on"))</button> } @if (Api.Can("sync:run")) { <button disabled="@busy" @onclick="() => RunJobNow(job)">Run now</button> } <button class="quiet" disabled="@busy" @onclick="() => ViewJob(job)">@L("View")</button> @if (Api.Can("user:manage")) { <button class="quiet" disabled="@busy" @onclick="() => EditJob(job)">@L("Edit")</button> <button class="quiet" disabled="@busy" @onclick="() => ResetJobStats(job)">@L("Reset stats")</button> <button class="quiet danger-btn" disabled="@busy" @onclick="() => DeleteJob(job)">@L("Delete")</button> }</td></tr> }
+        </tbody></table>@if (!cronJobs.Any()) { <p class="empty">@L("No background jobs are running. Enable auto-ingest or sync in backend settings.")</p> }</div>
+        @if (deletedJobs.Any())
+        {
+            <p class="hint">@L("Deleted jobs"):</p>
+            <p>@foreach (var d in deletedJobs) { <span class="mono">@d["name"]</span> @if (Api.Can("user:manage")) { <button class="quiet" disabled="@busy" @onclick="() => RestoreJob(d)">@L("Restore")</button> } }</p>
+        }
+        </div>
         <div class="panel"><h2>@L("Email alerts")</h2>
         <p class="hint">@(smtpConfigured ? $"SMTP configured ({smtpFrom})." : L("SMTP is not configured on the backend (BNAI_SMTP_HOST) — matching alerts are audit-logged as skipped instead of emailed."))</p>
         <div class="table-wrap"><table><thead><tr><th scope="col">@L("Rule")</th><th scope="col">@L("Device")</th><th scope="col">@L("Branch")</th><th scope="col">@L("Results")</th><th scope="col">@L("Recipients")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
@@ -448,6 +454,36 @@ else
     {
         <BankNoteAI.Portal.Components.Tables.RecordTable Title="@tab" Kind="@tab" Items="Rows" />
     }
+}
+@if (showJobEditModal)
+{
+    <div class="modal-overlay" @onclick="() => showJobEditModal = false">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Edit job") — <span class="mono">@editJobName</span></strong><button class="quiet" @onclick="() => showJobEditModal = false">@L("Close")</button></div>
+            <p class="hint">@L("Interval and on/off are persisted and survive restarts. Taking effect: the next run is rescheduled from now.")</p>
+            <label for="job-interval">@L("Interval (seconds, min 5)")</label><input id="job-interval" type="number" min="5" @bind="editJobInterval" @bind:event="oninput" />
+            <label class="check-label"><input type="checkbox" @bind="editJobEnabled" /> @L("Enabled")</label>
+            <br /><button class="primary" disabled="@busy" @onclick="SaveJobEdit">@L("Save changes")</button>
+        </div>
+    </div>
+}
+@if (showJobModal && jobView is not null)
+{
+    <div class="modal-overlay" @onclick="() => showJobModal = false">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Job details")</strong><button class="quiet" @onclick="() => showJobModal = false">@L("Close")</button></div>
+            <div class="panel table-wrap"><table class="detail-table"><tbody>
+                <tr><th scope="row">@L("Job")</th><td><span class="mono">@jobView["name"]</span></td></tr>
+                <tr><th scope="row">@L("Status")</th><td>@(Flag(jobView["enabled"]) ? "ON" : "OFF")</td></tr>
+                <tr><th scope="row">@L("Every")</th><td>@jobView["interval_seconds"]s</td></tr>
+                <tr><th scope="row">@L("Runs")</th><td>@jobView["runs"]</td></tr>
+                <tr><th scope="row">@L("Last run")</th><td>@FmtDate(jobView["last_run_at"])</td></tr>
+                <tr><th scope="row">@L("Next run")</th><td>@FmtDate(jobView["next_run_at"])</td></tr>
+                <tr><th scope="row">@L("Last result")</th><td><pre class="ocr-text">@(jobView["last_result"]?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "—")</pre></td></tr>
+                <tr><th scope="row">@L("Last error")</th><td>@(jobView["last_error"]?.ToString() ?? "—")</td></tr>
+            </tbody></table></div>
+        </div>
+    </div>
 }
 @if (showProfileEditModal)
 {
@@ -653,6 +689,18 @@ else
         ["Cancel edit"] = "সম্পাদনা বাতিল করুন",
         ["OCR details (from the reader above)"] = "OCR বিবরণ (উপরের রিডার থেকে)",
         ["Detected"] = "শনাক্ত",
+        ["Job details"] = "জব বিবরণ",
+        ["Edit job"] = "জব সম্পাদনা করুন",
+        ["Reset stats"] = "পরিসংখ্যান রিসেট করুন",
+        ["Restore"] = "পুনরুদ্ধার করুন",
+        ["Deleted jobs"] = "মুছে ফেলা জব",
+        ["Interval (seconds, min 5)"] = "বিরতি (সেকেন্ড, সর্বনিম্ন 5)",
+        ["Runs"] = "রান",
+        ["Last run"] = "শেষ রান",
+        ["Next run"] = "পরবর্তী রান",
+        ["Last result"] = "শেষ ফলাফল",
+        ["Last error"] = "শেষ ত্রুটি",
+        ["Enabled"] = "সক্রিয়",
         ["Profile details"] = "প্রোফাইল বিবরণ",
         ["Edit profile"] = "প্রোফাইল সম্পাদনা করুন",
         ["Ready to activate"] = "সক্রিয় করতে প্রস্তুত",
@@ -840,6 +888,13 @@ else
     bool showReportModal;
     JsonNode? approvalView;
     bool showApprovalModal;
+    JsonNode? jobView;
+    bool showJobModal;
+    bool showJobEditModal;
+    string editJobName = "";
+    int editJobInterval = 60;
+    bool editJobEnabled = true;
+    List<JsonNode> deletedJobs = [];
     string? approvalEditId;
     string approvalEditJson = "";
     string? approvalEditError;
@@ -997,6 +1052,7 @@ else
             data = await Api.Get("api/v1/sync/dead-letter?limit=100");
             try { cronJobs = (await Api.Get("api/v1/system/jobs")).AsArray().OfType<JsonNode>().ToList(); } catch { cronJobs = []; }
             try { var al = await Api.Get("api/v1/system/alerts"); smtpConfigured = Flag(al["smtp_configured"]); smtpFrom = al["smtp_from"]?.ToString() ?? ""; alertRules = al["rules"] is JsonArray arr ? arr.OfType<JsonNode>().ToList() : []; } catch { alertRules = []; smtpConfigured = false; smtpFrom = ""; }
+            try { var dl = await Api.Get("api/v1/system/jobs/deleted"); deletedJobs = dl["deleted"] is JsonArray darr ? darr.OfType<JsonNode>().ToList() : []; } catch { deletedJobs = []; }
         } else if (tab == "Overview") {
             data = await Api.Get("api/v1/decisions/dashboard");
             try { var recent = await Api.Get("api/v1/decisions/?limit=5"); recentDecisions = recent["items"] is JsonArray items ? items.OfType<JsonNode>().ToList() : []; } catch { recentDecisions = []; }
@@ -1514,6 +1570,40 @@ else
         var next = !Flag(job["enabled"]);
         await Api.Patch($"api/v1/system/jobs/{Uri.EscapeDataString(name)}/enabled", new { enabled = next });
         notice = $"Job {name} {(next ? "turned on" : "turned off")} (persisted).";
+        await Load();
+    });
+    async Task ViewJob(JsonNode job) => await Run(async () => {
+        try { jobView = await Api.Get($"api/v1/system/jobs/{Uri.EscapeDataString(Text(job["name"]))}"); } catch { jobView = job; }
+        showJobModal = true;
+    });
+    void EditJob(JsonNode job)
+    {
+        editJobName = Text(job["name"]);
+        editJobInterval = job["interval_seconds"]?.GetValue<int>() ?? 60;
+        editJobEnabled = Flag(job["enabled"]);
+        showJobEditModal = true;
+    }
+    async Task SaveJobEdit() => await Run(async () => {
+        await Api.Patch($"api/v1/system/jobs/{Uri.EscapeDataString(editJobName)}", new { interval_seconds = editJobInterval, enabled = editJobEnabled });
+        showJobEditModal = false;
+        notice = $"Job {editJobName} updated (persisted).";
+        await Load();
+    });
+    async Task ResetJobStats(JsonNode job) => await Run(async () => {
+        await Api.Post($"api/v1/system/jobs/{Uri.EscapeDataString(Text(job["name"]))}/reset-stats", new { });
+        notice = $"Job {job["name"]} statistics reset.";
+        await Load();
+    });
+    async Task DeleteJob(JsonNode job) => await Run(async () => {
+        var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", $"Delete cron job '{job["name"]}'? It stops immediately and stays deleted across restarts until restored (audited).");
+        if (!confirmed) return;
+        await Api.Delete($"api/v1/system/jobs/{Uri.EscapeDataString(Text(job["name"]))}");
+        notice = $"Job {job["name"]} deleted. Restore it any time below.";
+        await Load();
+    });
+    async Task RestoreJob(JsonNode deleted) => await Run(async () => {
+        await Api.Post($"api/v1/system/jobs/{Uri.EscapeDataString(Text(deleted["name"]))}/restore", new { });
+        notice = $"Job {deleted["name"]} restored.";
         await Load();
     });
     async Task CreateAlertRule() => await Run(async () => {

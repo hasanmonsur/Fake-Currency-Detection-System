@@ -625,6 +625,33 @@ class JobSettingRepository:
         self.session.flush()
         return record
 
+    def set_interval(self, name: str, interval_seconds: int | None) -> JobSettingRecord:
+        record = self.by_name(name)
+        if record is None:
+            record = JobSettingRecord(name=name, interval_seconds=interval_seconds)
+            self.session.add(record)
+        else:
+            record.interval_seconds = interval_seconds
+        self.session.flush()
+        return record
+
+    def set_deleted(self, name: str, deleted: bool) -> JobSettingRecord:
+        record = self.by_name(name)
+        if record is None:
+            record = JobSettingRecord(name=name, deleted=deleted)
+            self.session.add(record)
+        else:
+            record.deleted = deleted
+        self.session.flush()
+        return record
+
+    def deleted_names(self) -> list[str]:
+        return list(
+            self.session.scalars(
+                select(JobSettingRecord.name).where(JobSettingRecord.deleted.is_(True))
+            ).all()
+        )
+
 
 class AlertRuleRepository:
     def __init__(self, session: Session) -> None:

@@ -143,6 +143,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         scheduler = CronScheduler(cron_jobs)
         apply_persisted_states(scheduler, uow_factory)
         app.state.cron_scheduler = scheduler
+        app.state.cron_job_factories = {
+            job.name: (
+                lambda job=job: CronJob(job.name, job.interval_seconds, job.action, job.enabled)
+            )
+            for job in cron_jobs
+        }
         auto_stop = asyncio.Event()
         app.state.auto_ingest_stop = auto_stop
         auto_task = asyncio.create_task(scheduler.run_loop(auto_stop))
