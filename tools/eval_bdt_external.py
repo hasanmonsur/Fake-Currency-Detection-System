@@ -56,21 +56,35 @@ def _tokens(*parts: str) -> set[str]:
     return tokens
 
 
-def infer(path: Path) -> tuple[int | None, int | None]:
-    """Return (label 0=genuine/1=counterfeit or None, denomination or None)."""
-    parts = path.parts
-    tokens = _tokens(*parts)
-    if tokens & COUNTERFEIT_TOKENS:
-        label = 1
-    elif tokens & GENUINE_TOKENS:
-        label = 0
-    else:
-        label = None
-    denomination = None
-    for token in tokens:
-        if token in {"500", "1000"}:
-            denomination = int(token)
+def infer(path: Path, root: Path | None = None) -> tuple[int | None, int | None]:
+    """Return (label 0=genuine/1=counterfeit or None, denomination or None).
+
+    Only the path *relative to the dataset root* is considered, deepest folder
+    first: dataset roots themselves may contain words like "Counterfeit"
+    (e.g. "Bangladeshi Counterfeit Currency Image Dataset/.../500 BDT
+    Genuine"), which must never override the actual class folder.
+    """
+    try:
+        parts = path.relative_to(root).parts if root is not None else path.parts
+    except ValueError:
+        parts = path.parts
+    label = None
+    for part in reversed(parts):
+        tokens = _tokens(part)
+        if tokens & COUNTERFEIT_TOKENS:
+            label = 1
             break
+        if tokens & GENUINE_TOKENS:
+            label = 0
+            break
+    denomination = None
+    for part in reversed(parts):
+        if denomination is not None:
+            break
+        for token in _tokens(part):
+            if token in {"500", "1000"}:
+                denomination = int(token)
+                break
     return label, denomination
 
 
@@ -80,7 +94,7 @@ def discover(root: Path) -> tuple[list[tuple[Path, int, int | None]], int]:
     for path in sorted(root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in IMAGE_SUFFIXES:
             continue
-        label, denomination = infer(path)
+        label, denomination = infer(path, root)
         if label is None:
             skipped += 1
             continue

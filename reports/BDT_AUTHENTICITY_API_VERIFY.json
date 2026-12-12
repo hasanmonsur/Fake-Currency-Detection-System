@@ -1,0 +1,107 @@
+{
+  "selected": 8,
+  "decided": 8,
+  "abstained": 0,
+  "errors": 0,
+  "decided_accuracy": 1.0,
+  "correct": 8,
+  "profile_key": "BDT:500:2023",
+  "results": [
+    {
+      "note": "0:note_007",
+      "true_label": "genuine",
+      "http_status": 201,
+      "overall_result": "REVIEW",
+      "authenticity_status": "PASS",
+      "authenticity_detail": "no counterfeit indication: 6-view mean counterfeit probability 0.080 (per-view 0.032-0.111; counterfeit>=0.80, genuine<=0.20)",
+      "mean_counterfeit": 0.080084,
+      "max_counterfeit": 0.111432,
+      "model": "mobilenet_v3_small-bdt-authenticity:jaaltaka-v2",
+      "predicted": "genuine"
+    },
+    {
+      "note": "0:note_028",
+      "true_label": "genuine",
+      "http_status": 201,
+      "overall_result": "REVIEW",
+      "authenticity_status": "PASS",
+      "authenticity_detail": "no counterfeit indication: 6-view mean counterfeit probability 0.064 (per-view 0.025-0.155; counterfeit>=0.80, genuine<=0.20)",
+      "mean_counterfeit": 0.063866,
+      "max_counterfeit": 0.15474,
+      "model": "mobilenet_v3_small-bdt-authenticity:jaaltaka-v2",
+      "predicted": "genuine"
+    },
+    {
+      "note": "0:note_031",
+      "true_label": "genuine",
+      "http_status": 201,
+      "overall_result": "REVIEW",
+      "authenticity_status": "PASS",
+      "authenticity_detail": "no counterfeit indication: 6-view mean counterfeit probability 0.049 (per-view 0.019-0.082; counterfeit>=0.80, genuine<=0.20)",
+      "mean_counterfeit": 0.049313,
+      "max_counterfeit": 0.081789,
+      "model": "mobilenet_v3_small-bdt-authenticity:jaaltaka-v2",
+      "predicted": "genuine"
+    },
+    {
+      "note": "0:note_047",
+      "true_label": "genuine",
+      "http_status": 201,
+      "overall_result": "REVIEW",
+      "authenticity_status": "PASS",
+      "authenticity_detail": "no counterfeit indication: 6-view mean counterfeit probability 0.054 (per-view 0.023-0.097; counterfeit>=0.80, genuine<=0.20)",
+      "mean_counterfeit": 0.054434,
+      "max_counterfeit": 0.097408,
+      "model": "mobilenet_v3_small-bdt-authenticity:jaaltaka-v2",
+      "predicted": "genuine"
+    },
+    {
+      "note": "1:note_013",
+      "true_label": "counterfeit",
+      "http_status": 201,
+      "overall_result": "SUSPECT",
+      "authenticity_status": "FAIL",
+      "authenticity_detail": "counterfeit indication: 6-view mean counterfeit probability 0.905 (per-view 0.801-0.997; counterfeit>=0.80, genuine<=0.20)",
+      "mean_counterfeit": 0.904894,
+      "max_counterfeit": 0.996751,
+      "model": "mobilenet_v3_small-bdt-authenticity:jaaltaka-v2",
+      "predicted": "counterfeit"
+    },
+    {
+      "note": "1:note_018",
+      "true_label": "counterfeit",
+      "http_status": 201,
+      "overall_result": "SUSPECT",
+      "authenticity_status": "FAIL",
+      "authenticity_detail": "counterfeit indication: 6-view mean counterfeit probability 0.952 (per-view 0.926-0.976; counterfeit>=0.80, genuine<=0.20)",
+      "mean_counterfeit": 0.951613,
+      "max_counterfeit": 0.975622,
+      "model": "mobilenet_v3_small-bdt-authenticity:jaaltaka-v2",
+      "predicted": "counterfeit"
+    },
+    {
+      "note": "1:note_055",
+      "true_label": "counterfeit",
+      "http_status": 201,
+      "overall_result": "SUSPECT",
+      "authenticity_status": "FAIL",
+      "authenticity_detail": "counterfeit indication: 6-view mean counterfeit probability 0.957 (per-view 0.924-0.996; counterfeit>=0.80, genuine<=0.20)",
+      "mean_counterfeit": 0.957409,
+      "max_counterfeit": 0.996004,
+      "model": "mobilenet_v3_small-bdt-authenticity:jaaltaka-v2",
+      "predicted": "counterfeit"
+    },
+    {
+      "note": "1:note_076",
+      "true_label": "counterfeit",
+      "http_status": 201,
+      "overall_result": "SUSPECT",
+      "authenticity_status": "FAIL",
+      "authenticity_detail": "counterfeit indication: 6-view mean counterfeit probability 0.987 (per-view 0.974-0.998; counterfeit>=0.80, genuine<=0.20)",
+      "mean_counterfeit": 0.987132,
+      "max_counterfeit": 0.997909,
+      "model": "mobilenet_v3_small-bdt-authenticity:jaaltaka-v2",
+      "predicted": "counterfeit"
+    }
+  ]
+}

@@ -164,6 +164,40 @@ augmentation-built fakes, geographically limited genuine sample. This is a
 research screening signal; the decision engine still never auto-PASSes and the
 commercial gate remains closed.
 
+#### Measured results (JaalTaka run, Dec 2026)
+
+Trained MobileNetV3-Small (ImageNet-pretrained), early-stopped after epoch 4
+(best validation note accuracy 0.9904). Held-out, note-level (mean over six
+views, threshold 0.5): **raw 208/210 = 0.9905**; after excluding the 46
+held-out notes flagged as near-duplicates of training notes,
+**164/164 = 1.0000** (108 genuine + 56 counterfeit). Per-view accuracy
+0.9738 (1,260 views). Both raw errors were themselves flagged duplicates
+(genuine `note_406` scored 0.825 counterfeit; counterfeit `note_405` scored
+0.074). Under ±15% exposure shift, held-out accuracy was unchanged (0.9905).
+The similarity histogram is bimodal (114 notes ≤0.90; a cluster ≥0.97), so
+the 0.99 dedup threshold is conservative — some 0.97–0.99 augmented copies
+remain in the "dedup" set, which is why both numbers are always reported.
+
+Validation-derived thresholds were 0.50/0.50 (recall and specificity ≥0.95
+targets met). The deployed profile is deliberately stricter (FAIL at mean
+counterfeit ≥0.80; PASS at mean ≤0.20 and max view ≤0.40): on held-out notes
+that operating point decides 200/210 (the same 2 errors) and abstains on 8.
+Live-API verification on 8 held-out notes (6 views each) was 8/8 decided
+correctly — counterfeits escalated to SUSPECT, genuine notes to REVIEW
+(denomination evidence abstains on segment views, correctly fail-closed).
+Full trainer output: `reports/BDT_AUTHENTICITY_JAALTAKA.json`;
+API check: `reports/BDT_AUTHENTICITY_API_VERIFY.json`.
+
+External whole-note diagnostic (`reports/BCCID_EXTERNAL.json`, second
+dataset applied as single whole-note images at threshold 0.5): overall
+accuracy 0.858 (1,286 images), genuine specificity 0.872 (1,046/1,199),
+counterfeit recall 0.667 (58/87 files; 16/27 originals, 42/60 augmented
+copies). Read this as a *framing* result, not a model-quality reversal:
+the model was trained on security-feature segment views, and whole-note
+photos are out-of-distribution for it (12.8% of genuine whole notes score
+counterfeit). Deployment must therefore use the multi-view segment path;
+never reuse segmentation-trained weights on whole-note photos.
+
 #### Why JaalTaka and not a ready-made model? (web survey, Dec 2026)
 
 No downloadable pretrained genuine/counterfeit weights for Bangladeshi taka
