@@ -159,7 +159,6 @@ else
             @if (ocrResult["denominations"] is JsonArray dn && dn.Count > 0) { <span> · @L("Denomination suggestions"):</span> @foreach (var d in dn) { <button class="quiet mono" @onclick="() => SetDenomination(d)">@Text(d?["raw"]) → @Text(d?["suggested"])</button> } }
             <br />@L("Review these OCR details, set your judgement below, then save.")</div>
         }
-        @if (editingSampleId is not null) { <p class="hint">@L("Editing an existing sample — Save changes updates its label/metadata; the image stays the same.")</p> }
         <label for="learn-authenticity">@L("Authenticity (your judgement)")</label>
         <select id="learn-authenticity" @bind="teachAuthenticity"><option value="genuine">@L("Genuine")</option><option value="counterfeit">@L("Counterfeit")</option><option value="unknown">@L("Unknown")</option></select>
         <label for="learn-side">@L("Side")</label><select id="learn-side" @bind="teachSide"><option value="front">@L("Front")</option><option value="back">@L("Back")</option></select>
@@ -167,8 +166,7 @@ else
         <label for="learn-note-id">@L("Physical note ID (blank = new note)")</label><input id="learn-note-id" @bind="teachNoteId" @bind:event="oninput" placeholder="e.g. BD-100-0001" />
         <label for="learn-serial">@L("Serial number")</label><input id="learn-serial" class="mono" @bind="teachSerial" @bind:event="oninput" />
         <label for="learn-note">@L("Teacher note")</label><textarea id="learn-note" @bind="teachNote" @bind:event="oninput" placeholder="How was authenticity judged? (reference, device, expert)"></textarea>
-        <button class="primary" disabled="@(busy || ((learnBytes is null && learnFile is null) && editingSampleId is null) || teachProfile.Length == 0)" @onclick="SaveLearnSample">@(editingSampleId is not null ? L("Save changes") : L("Save teaching sample →"))</button>
-        @if (editingSampleId is not null) { <button disabled="@busy" @onclick="CancelEditSample">@L("Cancel edit")</button> }</div>
+        <button class="primary" disabled="@(busy || (learnBytes is null && learnFile is null) || teachProfile.Length == 0)" @onclick="SaveLearnSample">@L("Save teaching sample →")</button></div>
         <div class="panel"><h2>@L("Collected samples")</h2>
         <div class="filter-row"><div><label>@L("Export")</label><br /><button disabled="@busy" @onclick="ExportLearnDataset">@L("Export training dataset")</button></div>
         <p class="hint">@L("Exports the selected profile's samples with grouped splits + audit report.")</p></div>
@@ -568,6 +566,39 @@ else
         </div>
     </div>
 }
+@if (showEditSampleModal)
+{
+    <div class="modal-overlay" @onclick="CancelEditSample">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Edit teaching sample")</strong><button class="quiet" @onclick="CancelEditSample">@L("Close")</button></div>
+            @if (!string.IsNullOrEmpty(editSampleImageUrl)) { <img class="decision-image" src="@editSampleImageUrl" alt="Teaching sample" /> }
+            <p class="hint">@L("Editing an existing sample — Save changes updates its label/metadata; the image stays the same.")</p>
+            <label for="edit-authenticity">@L("Authenticity (your judgement)")</label>
+            <select id="edit-authenticity" @bind="editAuthenticity"><option value="genuine">@L("Genuine")</option><option value="counterfeit">@L("Counterfeit")</option><option value="unknown">@L("Unknown")</option></select>
+            <label for="edit-profile">@L("Currency profile")</label>
+            <select id="edit-profile" @bind="editProfile">
+                @if (editProfile.Length > 0 && !profiles.Contains(editProfile)) { <option value="@editProfile">@editProfile</option> }
+                @foreach (var p in profiles) { <option value="@p">@p</option> }
+            </select>
+            <label for="edit-side">@L("Side")</label><select id="edit-side" @bind="editSide"><option value="front">@L("Front")</option><option value="back">@L("Back")</option></select>
+            <label for="edit-denomination">@L("Denomination")</label><input id="edit-denomination" @bind="editDenomination" @bind:event="oninput" placeholder="e.g. 500" />
+            <label for="edit-note-id">@L("Physical note ID (blank = new note)")</label><input id="edit-note-id" class="mono" @bind="editNoteId" @bind:event="oninput" placeholder="e.g. BD-100-0001" />
+            <label for="edit-serial">@L("Serial number")</label><input id="edit-serial" class="mono" @bind="editSerial" @bind:event="oninput" />
+            <label for="edit-note">@L("Teacher note")</label><textarea id="edit-note" @bind="editNote" @bind:event="oninput" placeholder="How was authenticity judged? (reference, device, expert)"></textarea>
+            @if (editSampleDetail is not null)
+            {
+                <div class="panel table-wrap"><table class="detail-table"><tbody>
+                    <tr><th scope="row">@L("Created")</th><td>@FmtDate(editSampleDetail["created_at"])</td></tr>
+                    <tr><th scope="row">@L("OCR engine")</th><td>@(editSampleDetail["ocr_engine"]?.ToString() ?? "—")</td></tr>
+                    <tr><th scope="row">@L("OCR text")</th><td><pre class="ocr-text">@(editSampleDetail["ocr_preview"]?.ToString() ?? "—")</pre></td></tr>
+                    <tr><th scope="row">SHA-256</th><td><span class="mono">@(editSampleDetail["sha256"]?.ToString() ?? "—")</span></td></tr>
+                </tbody></table></div>
+            }
+            <p><button class="primary" disabled="@(busy || editProfile.Length == 0 || editSampleId is null)" @onclick="SaveEditSample">@(busy ? L("Saving…") : L("Save changes"))</button>
+            <button disabled="@busy" @onclick="CancelEditSample">@L("Cancel edit")</button></p>
+        </div>
+    </div>
+}
 @if (showReportModal && reportData is not null)
 {
     <div class="modal-overlay" @onclick="() => showReportModal = false">
@@ -713,6 +744,8 @@ else
         ["Actions"] = "কার্যক্রম",
         ["Sample details"] = "নমুনা বিবরণ",
         ["Save changes"] = "পরিবর্তন সংরক্ষণ করুন",
+        ["Edit teaching sample"] = "শিক্ষণ নমুনা সম্পাদনা করুন",
+        ["Saving…"] = "সংরক্ষণ হচ্ছে…",
         ["Cancel edit"] = "সম্পাদনা বাতিল করুন",
         ["OCR details (from the reader above)"] = "OCR বিবরণ (উপরের রিডার থেকে)",
         ["Detected"] = "শনাক্ত",
@@ -884,7 +917,10 @@ else
     List<JsonNode> learningSamples = [];
     List<JsonNode> cronJobs = [];
     Dictionary<string, string> learnThumbs = [];
-    string? editingSampleId;
+    bool showEditSampleModal;
+    string? editSampleId, editSampleImageUrl;
+    string editProfile = "", editAuthenticity = "unknown", editSide = "front", editDenomination = "", editNoteId = "", editSerial = "", editNote = "";
+    JsonNode? editSampleDetail;
     JsonNode? sampleView;
     string? sampleImageUrl;
     bool showSampleModal;
@@ -1258,18 +1294,10 @@ else
         await Js.InvokeVoidAsync("bankNoteUi.scrollToId", "learn-label-panel");
     });
     async Task SaveLearnSample() => await Run(async () => {
-        if (editingSampleId is null && learnBytes is null && learnFile is null) return;
+        if (learnBytes is null && learnFile is null) return;
         var noteToSave = teachDenomination.Trim().Length > 0
             ? $"Denomination {teachDenomination.Trim()}. {teachNote}".Trim()
             : teachNote;
-        if (editingSampleId is not null)
-        {
-            await Api.Patch($"api/v1/learning/samples/{editingSampleId}", new { profile_key = teachProfile, authenticity = teachAuthenticity, side = teachSide, physical_note_id = teachNoteId, serial = teachSerial, note = noteToSave });
-            notice = "Teaching sample updated.";
-            editingSampleId = null; teachNote = ""; teachDenomination = "";
-            await LoadLearnSamples();
-            return;
-        }
         JsonNode saved;
         if (learnBytes is not null)
         {
@@ -1308,41 +1336,56 @@ else
         var id = Text(row["id"]);
         JsonNode detail;
         try { detail = await Api.Get($"api/v1/learning/samples/{id}"); } catch { detail = row; }
-        editingSampleId = id;
-        teachProfile = Text(detail["profile_key"]);
-        teachAuthenticity = Text(detail["authenticity"]);
-        teachSide = string.IsNullOrEmpty(Text(detail["side"])) ? "front" : Text(detail["side"]);
-        teachNoteId = Text(detail["physical_note_id"]);
-        teachSerial = Text(detail["serial"]);
+        editSampleId = id;
+        editSampleDetail = detail;
+        editProfile = Text(detail["profile_key"]);
+        var authenticity = Text(detail["authenticity"]);
+        editAuthenticity = authenticity is "genuine" or "counterfeit" or "unknown" ? authenticity : "unknown";
+        var side = Text(detail["side"]);
+        editSide = side is "front" or "back" ? side : "front";
+        editNoteId = Text(detail["physical_note_id"]);
+        editSerial = Text(detail["serial"]);
         var noteText = Text(detail["note"]);
-        teachDenomination = "";
+        editDenomination = "";
         var m = System.Text.RegularExpressions.Regex.Match(noteText, "^Denomination\\s+(\\d+)\\.\\s?");
-        if (m.Success) { teachDenomination = m.Groups[1].Value; noteText = noteText[m.Length..]; }
-        teachNote = noteText;
-        if (learnThumbs.TryGetValue(id, out var thumb)) learnPreviewUrl = thumb;
+        if (m.Success) { editDenomination = m.Groups[1].Value; noteText = noteText[m.Length..]; }
+        editNote = noteText;
+        editSampleImageUrl = null;
+        if (learnThumbs.TryGetValue(id, out var thumb)) editSampleImageUrl = thumb;
         else
         {
             try
             {
                 var bytes = await Api.GetBytes($"api/v1/learning/{id}/image");
-                learnPreviewUrl = $"data:{Text(detail["content_type"])};base64,{Convert.ToBase64String(bytes)}";
+                editSampleImageUrl = $"data:{Text(detail["content_type"])};base64,{Convert.ToBase64String(bytes)}";
             }
             catch { }
         }
-        notice = "Editing sample — update the label fields, then Save changes.";
-        await Js.InvokeVoidAsync("bankNoteUi.scrollToId", "learn-teach-panel");
+        showEditSampleModal = true;
+    });
+    async Task SaveEditSample() => await Run(async () => {
+        if (editSampleId is null || editProfile.Length == 0) return;
+        var noteToSave = editDenomination.Trim().Length > 0
+            ? $"Denomination {editDenomination.Trim()}. {editNote}".Trim()
+            : editNote;
+        await Api.Patch($"api/v1/learning/samples/{editSampleId}", new { profile_key = editProfile, authenticity = editAuthenticity, side = editSide, physical_note_id = editNoteId, serial = editSerial, note = noteToSave });
+        notice = "Teaching sample updated.";
+        CancelEditSample();
+        await LoadLearnSamples();
     });
     void CancelEditSample()
     {
-        editingSampleId = null; teachNoteId = ""; teachSerial = ""; teachNote = ""; teachDenomination = "";
-        teachAuthenticity = "unknown"; teachSide = "front";
+        showEditSampleModal = false;
+        editSampleId = null; editSampleDetail = null; editSampleImageUrl = null;
+        editProfile = ""; editAuthenticity = "unknown"; editSide = "front";
+        editDenomination = ""; editNoteId = ""; editSerial = ""; editNote = "";
     }
     async Task DeleteSample(JsonNode row) => await Run(async () => {
         var id = Text(row["id"]);
         var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", $"Delete teaching sample {id} ({row["authenticity"]}, {row["profile_key"]})? Its image will be purged if unreferenced. This cannot be undone.");
         if (!confirmed) return;
         await Api.Delete($"api/v1/learning/samples/{id}");
-        if (editingSampleId == id) CancelEditSample();
+        if (editSampleId == id) CancelEditSample();
         notice = "Teaching sample deleted.";
         await LoadLearnSamples();
     });
