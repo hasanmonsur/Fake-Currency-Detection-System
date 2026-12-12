@@ -507,10 +507,62 @@ else
         <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
             <div class="modal-head"><strong>@L("Edit profile")</strong><button class="quiet" @onclick="() => showProfileEditModal = false">@L("Close")</button></div>
             <p class="hint">@L("Bump profile_version, then Save changes to submit it as a maker-checker proposal. Nothing changes until a different administrator approves.")</p>
-            <label for="profile-edit-json">@L("Profile JSON")</label>
-            <textarea id="profile-edit-json" class="mono-box" rows="16" @bind="profileEditJson" @bind:event="oninput"></textarea>
+            <div class="filter-row">
+                <div><label for="pf-code">@L("Currency code")</label><input id="pf-code" class="mono" @bind="pfCode" @bind:event="oninput" placeholder="BDT" /></div>
+                <div><label for="pf-denomination">@L("Denomination (taka)")</label>
+                    <select id="pf-denomination" @bind="pfDenomination">
+                        @if (!ProfileDenominations.Contains(pfDenomination)) { <option value="@pfDenomination">@pfDenomination</option> }
+                        @foreach (var d in ProfileDenominations) { <option value="@d">@d</option> }
+                    </select></div>
+                <div><label for="pf-series">@L("Series")</label><input id="pf-series" @bind="pfSeries" @bind:event="oninput" placeholder="2023" /></div>
+                <div><label for="pf-version">@L("Profile version")</label><input id="pf-version" class="mono" @bind="pfVersion" @bind:event="oninput" placeholder="0.2.0" /></div>
+            </div>
+            <div class="filter-row">
+                <div><label for="pf-template">@L("Template bundle")</label><input id="pf-template" class="mono" @bind="pfTemplate" @bind:event="oninput" /></div>
+                <div><label for="pf-width">@L("Canonical width (px)")</label><input id="pf-width" type="number" min="1" @bind="pfWidth" @bind:event="oninput" /></div>
+                <div><label for="pf-height">@L("Canonical height (px)")</label><input id="pf-height" type="number" min="1" @bind="pfHeight" @bind:event="oninput" /></div>
+                <div><label for="pf-enabled">@L("Enabled")</label>
+                    <select id="pf-enabled" @bind="pfEnabled">
+                        <option value="true">@L("Enabled")</option>
+                        <option value="false">@L("Disabled")</option>
+                    </select></div>
+            </div>
+            <label>@L("Required channels")</label>
+            @foreach (var channel in ProfileChannels) { <label class="check-label"><input type="checkbox" @bind="pfChannels[channel]" /> @channel</label> }
+            <div class="filter-row">
+                <div><label for="pf-policy-version">@L("Policy version")</label><input id="pf-policy-version" class="mono" @bind="pfPolicyVersion" @bind:event="oninput" /></div>
+                <div><label for="pf-pass">@L("PASS threshold")</label><input id="pf-pass" type="number" step="0.05" min="0" max="1" @bind="pfPassThreshold" @bind:event="oninput" /></div>
+                <div><label for="pf-review">@L("REVIEW threshold")</label><input id="pf-review" type="number" step="0.05" min="0" max="1" @bind="pfReviewThreshold" @bind:event="oninput" /></div>
+                <div><label for="pf-missing">@L("Missing evidence outcome")</label>
+                    <select id="pf-missing" @bind="pfMissingOutcome">
+                        @foreach (var outcome in ProfileMissingOutcomes) { <option value="@outcome">@outcome</option> }
+                    </select></div>
+            </div>
+            <label class="check-label"><input type="checkbox" @bind="pfFailFast" /> @L("Fail fast on mandatory failure")</label>
+            <label for="pf-notes">@L("Notes")</label><textarea id="pf-notes" @bind="pfNotes" @bind:event="oninput"></textarea>
+            <h3>@L("Security features")</h3>
+            <div class="table-wrap"><table><thead><tr>
+                <th scope="col">@L("Feature ID")</th><th scope="col">@L("Label")</th><th scope="col">@L("Verifier kind")</th><th scope="col">@L("Mandatory")</th><th scope="col">@L("Weight")</th><th scope="col">@L("Channel")</th><th scope="col">@L("Region (x0,y0,x1,y1)")</th><th scope="col">@L("Params (JSON)")</th><th scope="col"></th>
+            </tr></thead><tbody>
+            @foreach (var feature in pfFeatures)
+            {
+                <tr>
+                    <td><input class="mono" @bind="feature.Id" @bind:event="oninput" /></td>
+                    <td><input @bind="feature.Label" @bind:event="oninput" /></td>
+                    <td><select @bind="feature.Kind">@foreach (var kind in ProfileFeatureKinds) { <option value="@kind">@kind</option> }</select></td>
+                    <td><input type="checkbox" @bind="feature.Mandatory" /></td>
+                    <td><input inputmode="decimal" @bind="feature.Weight" @bind:event="oninput" style="width:80px" /></td>
+                    <td><select @bind="feature.Channel">@foreach (var channel in ProfileChannels) { <option value="@channel">@channel</option> }</select></td>
+                    <td><input class="mono" placeholder="x0,y0,x1,y1" @bind="feature.RegionText" @bind:event="oninput" style="min-width:130px" /></td>
+                    <td><input class="mono" placeholder="{}" @bind="feature.ParamsJson" @bind:event="oninput" style="min-width:160px" /></td>
+                    <td><button class="quiet danger-btn" disabled="@(pfFeatures.Count <= 1)" @onclick="() => pfFeatures.Remove(feature)">@L("Remove")</button></td>
+                </tr>
+            }
+            </tbody></table></div>
+            <p><button disabled="@busy" @onclick="AddProfileFeature">@L("Add feature")</button></p>
             @if (!string.IsNullOrEmpty(profileEditError)) { <div class="error" role="alert">@profileEditError</div> }
             <button class="primary" disabled="@busy" @onclick="SaveProfileEdit">@L("Save changes")</button>
+            <button disabled="@busy" @onclick="() => showProfileEditModal = false">@L("Cancel edit")</button>
         </div>
     </div>
 }
@@ -745,6 +797,20 @@ else
         ["Sample details"] = "নমুনা বিবরণ",
         ["Save changes"] = "পরিবর্তন সংরক্ষণ করুন",
         ["Edit teaching sample"] = "শিক্ষণ নমুনা সম্পাদনা করুন",
+        ["Template bundle"] = "টেমপ্লেট বান্ডল",
+        ["Disabled"] = "নিষ্ক্রিয়",
+        ["Missing evidence outcome"] = "প্রমাণ না পেলে ফলাফল",
+        ["Fail fast on mandatory failure"] = "বাধ্যতামূলক পরীক্ষা ব্যর্থ হলে সাথে সাথে থামুন",
+        ["Security features"] = "নিরাপত্তা বৈশিষ্ট্যসমূহ",
+        ["Feature ID"] = "বৈশিষ্ট্য আইডি",
+        ["Verifier kind"] = "যাচাইকারীর ধরন",
+        ["Mandatory"] = "বাধ্যতামূলক",
+        ["Weight"] = "ওজন",
+        ["Channel"] = "চ্যানেল",
+        ["Region (x0,y0,x1,y1)"] = "অঞ্চল (x0,y0,x1,y1)",
+        ["Params (JSON)"] = "প্যারাম (JSON)",
+        ["Add feature"] = "বৈশিষ্ট্য যোগ করুন",
+        ["Remove"] = "সরান",
         ["Saving…"] = "সংরক্ষণ হচ্ছে…",
         ["Cancel edit"] = "সম্পাদনা বাতিল করুন",
         ["OCR details (from the reader above)"] = "OCR বিবরণ (উপরের রিডার থেকে)",
@@ -972,8 +1038,29 @@ else
     bool showApprovalEditModal;
     bool showProfileModal;
     bool showProfileEditModal;
-    string profileEditJson = "";
     string? profileEditError;
+    string pfCode = "", pfDenomination = "500", pfSeries = "", pfVersion = "", pfTemplate = "", pfNotes = "";
+    string pfPolicyVersion = "", pfMissingOutcome = "REVIEW";
+    int pfWidth = 1167, pfHeight = 519;
+    double pfPassThreshold = 0.8, pfReviewThreshold = 0.55;
+    bool pfEnabled = true, pfFailFast = true;
+    Dictionary<string, bool> pfChannels = new()
+    {
+        ["RGB_FRONT"] = true, ["RGB_BACK"] = false, ["UV"] = false, ["INFRARED"] = false,
+        ["TRANSMITTED"] = false, ["MAGNETIC"] = false, ["THICKNESS"] = false,
+    };
+    List<ProfileFeatureRow> pfFeatures = [];
+    JsonObject? profileEditOriginal;
+    static readonly string[] ProfileDenominations = ["1", "2", "5", "10", "20", "50", "100", "200", "500", "1000"];
+    static readonly string[] ProfileChannels = ["RGB_FRONT", "RGB_BACK", "UV", "INFRARED", "TRANSMITTED", "MAGNETIC", "THICKNESS"];
+    static readonly string[] ProfileMissingOutcomes = ["REVIEW", "RESCAN", "SUSPECT", "UNSUPPORTED", "DEVICE_ERROR"];
+    static readonly string[] ProfileFeatureKinds = ["TEMPLATE_MATCH", "BLEED_LINES", "SERIAL_PANEL", "SERIAL_FORMAT", "CLASSIFIER", "ANOMALY", "AUTHENTICITY", "UV_RESPONSE", "INFRARED_RESPONSE", "TRANSMITTED_LIGHT", "MAGNETIC", "THICKNESS", "IMAGE_QUALITY"];
+    sealed class ProfileFeatureRow
+    {
+        public string Id = "", Label = "", Kind = "CLASSIFIER", Weight = "1.0", Channel = "RGB_FRONT", ParamsJson = "{}", RegionText = "";
+        public bool Mandatory = true;
+    }
+    void AddProfileFeature() => pfFeatures.Add(new ProfileFeatureRow { Id = $"feature.{pfFeatures.Count + 1}" });
     DateTime dailyDate = DateTime.Today;
     JsonNode? dailyCounts;
     string devName = "", devSerial = "", devModel = "generic", devLocation = "";
@@ -1608,12 +1695,56 @@ else
         var key = Text(row["key"]);
         var detail = await Api.Get($"api/v1/registry/profiles/{Uri.EscapeDataString(key)}");
         selectedProfileDetail = detail;
-        profileJson = detail.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        profileJsonError = null;
-        profileEditJson = profileJson;
+        profileEditOriginal = detail.DeepClone() as JsonObject;
         profileEditError = null;
+        pfCode = Text(detail["code"]);
+        pfDenomination = Text(detail["denomination"]);
+        if (string.IsNullOrEmpty(pfDenomination)) pfDenomination = "500";
+        pfSeries = Text(detail["series"]);
+        pfVersion = Text(detail["profile_version"]);
+        pfTemplate = Text(detail["template_bundle"]);
+        pfNotes = Text(detail["notes"]);
+        pfEnabled = Flag(detail["enabled"]);
+        var size = detail["canonical_size"]?.AsArray();
+        pfWidth = size?.Count > 0 && int.TryParse(size[0]?.ToString(), out var w0) ? w0 : 1167;
+        pfHeight = size?.Count > 1 && int.TryParse(size[1]?.ToString(), out var h0) ? h0 : 519;
+        foreach (var channel in ProfileChannels) pfChannels[channel] = false;
+        foreach (var channel in detail["required_channels"]?.AsArray().OfType<JsonNode>() ?? [])
+        {
+            var name = Text(channel);
+            if (pfChannels.ContainsKey(name)) pfChannels[name] = true;
+        }
+        if (pfChannels.Values.All(v => !v)) pfChannels["RGB_FRONT"] = true;
+        var policy = detail["policy"];
+        pfPolicyVersion = Text(policy?["policy_version"]);
+        pfPassThreshold = policy?["pass_threshold"] is JsonValue pv && pv.TryGetValue<double>(out var pass) ? pass : 0.8;
+        pfReviewThreshold = policy?["review_threshold"] is JsonValue rv && rv.TryGetValue<double>(out var review) ? review : 0.55;
+        var missing = Text(policy?["missing_evidence_outcome"]);
+        pfMissingOutcome = ProfileMissingOutcomes.Contains(missing) ? missing : "REVIEW";
+        pfFailFast = policy?["fail_fast_on_mandatory_failure"] is null || Flag(policy["fail_fast_on_mandatory_failure"]);
+        pfFeatures = [];
+        foreach (var feature in detail["features"]?.AsArray().OfType<JsonNode>() ?? [])
+        {
+            var region = feature["region"];
+            var regionText = region is JsonObject regionObj
+                ? $"{Text(regionObj["x0"])},{Text(regionObj["y0"])},{Text(regionObj["x1"])},{Text(regionObj["y1"])}"
+                : "";
+            pfFeatures.Add(new ProfileFeatureRow
+            {
+                Id = Text(feature["id"]),
+                Label = Text(feature["label"]),
+                Kind = ProfileFeatureKinds.Contains(Text(feature["kind"])) ? Text(feature["kind"]) : "CLASSIFIER",
+                Mandatory = Flag(feature["mandatory"]),
+                Weight = Text(feature["weight"]),
+                Channel = ProfileChannels.Contains(Text(feature["channel"])) ? Text(feature["channel"]) : "RGB_FRONT",
+                ParamsJson = feature["params"]?.ToJsonString() ?? "{}",
+                RegionText = regionText,
+            });
+        }
+        foreach (var feature in pfFeatures) { if (string.IsNullOrWhiteSpace(feature.Weight)) feature.Weight = "1.0"; }
+        if (pfFeatures.Count == 0) AddProfileFeature();
         showProfileEditModal = true;
-        notice = $"Editing {key} — bump profile_version, then Submit for approval. Nothing changes until a different administrator approves.";
+        notice = $"Editing {key} — bump profile_version, then Save changes to submit it as a maker-checker proposal.";
     });
     async Task ToggleProfileEnabled(JsonNode row) => await Run(async () => {
         var key = Text(row["key"]);
@@ -1820,9 +1951,74 @@ else
         dailyCounts = await Api.Get($"api/v1/decisions/reports/denomination-counts?date={dailyDate:yyyy-MM-dd}");
     }
     async Task SaveProfileEdit() => await Run(async () => {
-        try { JsonNode.Parse(profileEditJson); profileEditError = null; }
-        catch (JsonException ex) { profileEditError = $"Invalid JSON: {ex.Message}"; return; }
-        profileJson = profileEditJson;
+        profileEditError = null;
+        if (string.IsNullOrWhiteSpace(pfCode) || string.IsNullOrWhiteSpace(pfSeries) || string.IsNullOrWhiteSpace(pfVersion))
+        { profileEditError = "Currency code, series and profile version are required."; return; }
+        if (!int.TryParse(pfDenomination, out var denomination) || denomination <= 0 || pfWidth <= 0 || pfHeight <= 0)
+        { profileEditError = "Denomination and canonical size must be positive whole numbers."; return; }
+        if (pfReviewThreshold < 0 || pfPassThreshold < pfReviewThreshold || pfPassThreshold > 1)
+        { profileEditError = "Thresholds must satisfy 0 ≤ REVIEW ≤ PASS ≤ 1."; return; }
+        var channels = ProfileChannels.Where(c => pfChannels.TryGetValue(c, out var on) && on).ToArray();
+        if (channels.Length == 0) { profileEditError = "Select at least one required channel."; return; }
+        if (pfFeatures.Count == 0) { profileEditError = "At least one security feature is required."; return; }
+        if (!pfFeatures.Any(f => f.Mandatory)) { profileEditError = "At least one feature must be mandatory."; return; }
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var features = new JsonArray();
+        foreach (var feature in pfFeatures)
+        {
+            if (string.IsNullOrWhiteSpace(feature.Id)) { profileEditError = "Every feature needs an ID."; return; }
+            if (!seenIds.Add(feature.Id.Trim())) { profileEditError = $"Duplicate feature ID: {feature.Id}."; return; }
+            if (!double.TryParse(feature.Weight, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var weight) || weight < 0)
+            { profileEditError = $"Feature {feature.Id}: weight must be a non-negative number."; return; }
+            JsonObject paramsObj;
+            try { paramsObj = JsonNode.Parse(string.IsNullOrWhiteSpace(feature.ParamsJson) ? "{}" : feature.ParamsJson) as JsonObject ?? throw new JsonException("params must be a JSON object"); }
+            catch (JsonException ex) { profileEditError = $"Feature {feature.Id}: invalid Params JSON — {ex.Message}"; return; }
+            JsonObject? regionObj = null;
+            if (!string.IsNullOrWhiteSpace(feature.RegionText))
+            {
+                var parts = feature.RegionText.Split(',').Select(p => p.Trim()).ToArray();
+                if (parts.Length != 4 || parts.Any(p => !int.TryParse(p, out _)))
+                { profileEditError = $"Feature {feature.Id}: region must be four integers x0,y0,x1,y1 (or blank)."; return; }
+                regionObj = new JsonObject
+                {
+                    ["x0"] = int.Parse(parts[0]), ["y0"] = int.Parse(parts[1]),
+                    ["x1"] = int.Parse(parts[2]), ["y1"] = int.Parse(parts[3]),
+                };
+            }
+            var featureObj = new JsonObject
+            {
+                ["id"] = feature.Id.Trim(),
+                ["label"] = string.IsNullOrWhiteSpace(feature.Label) ? feature.Id.Trim() : feature.Label.Trim(),
+                ["kind"] = feature.Kind,
+                ["mandatory"] = feature.Mandatory,
+                ["weight"] = weight,
+                ["channel"] = feature.Channel,
+                ["params"] = paramsObj,
+            };
+            if (regionObj is not null) featureObj["region"] = regionObj;
+            features.Add(featureObj);
+        }
+        // Start from the loaded profile so untouched fields (schema version,
+        // feature kinds' extra data, future keys) survive the round-trip.
+        var payload = profileEditOriginal?.DeepClone() as JsonObject ?? new JsonObject();
+        payload["code"] = pfCode.Trim().ToUpperInvariant();
+        payload["denomination"] = denomination;
+        payload["series"] = pfSeries.Trim();
+        payload["profile_version"] = pfVersion.Trim();
+        payload["template_bundle"] = pfTemplate.Trim();
+        payload["canonical_size"] = new JsonArray(JsonValue.Create(pfWidth), JsonValue.Create(pfHeight));
+        payload["required_channels"] = new JsonArray(channels.Select(c => (JsonNode)JsonValue.Create(c)!).ToArray());
+        payload["enabled"] = pfEnabled;
+        payload["notes"] = pfNotes;
+        var policy = payload["policy"] as JsonObject ?? new JsonObject();
+        policy["policy_version"] = pfPolicyVersion.Trim();
+        policy["pass_threshold"] = pfPassThreshold;
+        policy["review_threshold"] = pfReviewThreshold;
+        policy["missing_evidence_outcome"] = pfMissingOutcome;
+        policy["fail_fast_on_mandatory_failure"] = pfFailFast;
+        payload["policy"] = policy;
+        payload["features"] = features;
+        profileJson = payload.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         await ProposeProfile();
         if (!string.IsNullOrEmpty(profileJsonError)) { profileEditError = profileJsonError; return; }
         showProfileEditModal = false;
