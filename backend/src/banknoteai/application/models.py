@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,8 @@ from ..infrastructure.storage.evidence import ModelBundleStore
 from .ports import UnitOfWork
 
 UowFactory = Callable[[], UnitOfWork]
+
+logger = logging.getLogger(__name__)
 
 REQUIRED_MANIFEST_FIELDS = ("name", "version", "kind")
 
@@ -409,6 +412,53 @@ class ModelService:
             )
             uow.commit()
             return model
+
+    def delete_model(self, *, model_id: str, actor: Any) -> None:
+        """Permanently remove a non-active model version and its artifact (audited).
+
+        The ACTIVE model of a kind cannot be deleted (suspend or replace it
+        first) so a deletion can never silently un-deploy serving evidence.
+        Pending approvals for the model are withdrawn with it; decided
+        approval history and past decisions keep their audit trail.
+        """
+        if actor.role != "ADMIN":
+            raise NotAuthorizedError("only administrators may delete models")
+        with self.uow_factory() as uow:
+            model = uow.models.get(model_id)
+            if model is None:
+                raise PolicyViolation("model not found")
+            if model.status == "ACTIVE":
+                raise PolicyViolation(
+                    "cannot delete the active model; suspend it or activate a replacement first"
+                )
+            pending_removed = 0
+            for kind in ("model.activate", "model.rollback"):
+                for approval in uow.approvals.pending_for(kind):
+                    if approval.resource_id == model.id:
+                        uow.approvals.delete(approval)
+                        pending_removed += 1
+            payload = {
+                "name": model.name,
+                "version": model.version,
+                "kind": model.kind,
+                "status_before": model.status,
+                "pending_approvals_removed": pending_removed,
+            }
+            storage_key = model.storage_key
+            uow.models.delete(model)
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="model.deleted",
+                resource_type="model_version",
+                resource_id=model_id,
+                payload=payload,
+            )
+            uow.commit()
+        try:
+            self.bundle_store.delete(storage_key)
+        except Exception:  # noqa: BLE001 - row is gone; artifact purge is best-effort
+            logger.exception("failed to purge deleted model artifact %s", storage_key)
 
     def propose_activation(self, *, model_id: str, actor: Any) -> ApprovalRequest:
         """Queue a checker decision to (re)activate a SUSPENDED/SUPERSEDED model."""

@@ -472,6 +472,10 @@ class ModelVersionRepository:
         model.status = "SUSPENDED"
         self.session.flush()
 
+    def delete(self, model: ModelVersion) -> None:
+        self.session.delete(model)
+        self.session.flush()
+
     def previous_active(self, kind: str) -> ModelVersion | None:
         return self.session.scalar(
             select(ModelVersion)

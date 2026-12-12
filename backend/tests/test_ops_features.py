@@ -553,6 +553,79 @@ def test_registration_rejects_unregistered_profile_binding(ops_client):
     assert check.json()["eligible"] is True
 
 
+def test_model_delete_guards_and_purges(ops_client):
+    import json
+    from urllib.parse import quote
+
+    from banknoteai.application.models import canonical_manifest_bytes
+    from banknoteai.infrastructure.security.crypto import (
+        generate_signing_keypair,
+        sha256_hex,
+        sign_bytes,
+    )
+
+    client = ops_client
+    maker_headers = dict(client.headers)
+    key = generate_signing_keypair()
+    client.app.state.settings.pinned_model_public_keys = [key.public_pem().decode()]
+    created = client.post(
+        "/api/v1/users/",
+        json={
+            "username": "checker2",
+            "email": "checker2@example.test",
+            "password": "checker2-pass-12345",
+            "must_change_password": False,
+            "role": "ADMIN",
+        },
+    )
+    assert created.status_code == 201, created.text
+    checker_token = client.post(
+        "/api/v1/auth/login",
+        json={"username": "checker2", "password": "checker2-pass-12345"},
+    ).json()["access_token"]
+
+    def register(version: str) -> dict:
+        artifact = f"delete-artifact-{version}".encode()
+        manifest = {
+            "name": "delete-test",
+            "version": version,
+            "kind": "classifier",
+            "artifact_sha256": sha256_hex(artifact),
+            "profile_key": "BDT:100:2023",
+        }
+        signature = sign_bytes(key.private_key_pem, canonical_manifest_bytes(manifest))
+        r = client.post(
+            "/api/v1/models/register?signature=" + quote(signature, safe=""),
+            files={
+                "manifest": ("manifest.json", json.dumps(manifest).encode(), "application/json"),
+                "artifact": ("test.onnx", artifact, "application/octet-stream"),
+            },
+        )
+        assert r.status_code == 201, r.text
+        return r.json()
+
+    v1, v2, v3 = register("v1"), register("v2"), register("v3")
+    client.headers["Authorization"] = f"Bearer {checker_token}"
+    assert client.post(f"/api/v1/models/activate/{v1['id']}").json()["status"] == "ACTIVE"
+    assert client.post(f"/api/v1/models/activate/{v2['id']}").json()["status"] == "ACTIVE"
+
+    client.headers.update(maker_headers)
+    # Active model cannot be deleted; superseded v1 can (artifact purged).
+    assert client.delete(f"/api/v1/models/{v2['id']}").status_code == 400
+    assert client.delete(f"/api/v1/models/{v1['id']}").status_code == 204
+    settings = client.app.state.settings
+    assert not (Path(settings.models_dir) / v1["storage_key"]).exists()
+    names = [(m["name"], m["version"]) for m in client.get("/api/v1/models/").json()]
+    assert ("delete-test", "v1") not in names
+
+    # Deleting a REGISTERED model also withdraws its pending activation.
+    assert client.delete(f"/api/v1/models/{v3['id']}").status_code == 204
+    approvals = client.get("/api/v1/approvals/").json()
+    items = approvals.get("items", approvals) if isinstance(approvals, dict) else approvals
+    assert not any(a.get("resource_id") == v3["id"] and a.get("status") == "PENDING" for a in items)
+    assert client.delete(f"/api/v1/models/{v3['id']}").status_code == 404
+
+
 def test_cron_job_edit_reset_delete_restore(ops_client):
     client = ops_client
     detail = client.get("/api/v1/system/jobs/folder-ingest")

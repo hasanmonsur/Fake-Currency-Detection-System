@@ -138,6 +138,23 @@ class ModelBundleStore:
     def path(self, storage_key: str) -> Path:
         return confined_path(self.root, storage_key)
 
+    def delete(self, storage_key: str) -> bool:
+        """Remove an artifact (and its sidecar manifest); True if a file was removed."""
+        path = self.path(storage_key)
+        removed = False
+        for candidate in (path, path.parent / "manifest.json"):
+            try:
+                candidate.unlink()
+                removed = True
+            except FileNotFoundError:
+                continue
+        for directory in (path.parent, path.parent.parent):
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
+        return removed
+
     def write_manifest(self, storage_key: str, manifest: dict[str, Any]) -> None:
         path = self.path(storage_key).parent / "manifest.json"
         _atomic_write(path, json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8"))

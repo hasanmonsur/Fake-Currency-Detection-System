@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 
-from ...domain.errors import PolicyViolation
+from ...domain.errors import NotAuthorizedError, PolicyViolation
 from ..deps import (
     ApprovalService,
     ModelService,
@@ -105,6 +105,26 @@ def rollback_model(
         decided_at=approval.decided_at,
         created_at=approval.created_at,
     )
+
+
+@router.delete(
+    "/{model_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a non-active model version and purge its artifact (audited)",
+)
+def delete_model(
+    model_id: str,
+    model: Annotated[ModelService, Depends(model_service)] = None,
+    actor: Annotated[Any, Depends(require_permission("model:write"))] = None,
+):
+    try:
+        model.delete_model(model_id=model_id, actor=actor)
+    except NotAuthorizedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except PolicyViolation as exc:
+        code = 404 if "not found" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return None
 
 
 @router.post(

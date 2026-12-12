@@ -387,6 +387,7 @@ else
             else if (activationChecks.TryGetValue(Text(row["id"]), out var chk)) { <br /><small class="hint">@(Flag(chk["eligible"]) ? L("Ready to activate") : $"{L("Blocked")}: {FailedDetail(chk)}")</small> }</td><td>@FmtDate(row["created_at"])</td><td>@FmtDate(row["activated_at"])</td><td><span class="mono" title="@row["signing_key_id"]">@Short(row["signing_key_id"])</span></td><td>
             @if (row["status"]?.ToString() == "ACTIVE" && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => SuspendModelRow(row)">Suspend</button> }
             @if ((row["status"]?.ToString() is "SUSPENDED" or "SUPERSEDED") && Api.Can("model:write")) { <button disabled="@(busy || pendingActivations.Contains(Text(row["id"])))" title="@BlockedReason(row)" @onclick="() => ProposeActivationRow(row)">@(pendingActivations.Contains(Text(row["id"])) ? L("Pending approval") : L("Propose activation"))</button> }
+            @if (row["status"]?.ToString() != "ACTIVE" && Api.Can("model:write")) { <button class="quiet danger-btn" disabled="@busy" @onclick="() => DeleteModelRow(row)">@L("Delete")</button> }
             @if (pendingActivations.Contains(Text(row["id"])) && pendingActivationMakers.TryGetValue(Text(row["id"]), out var pendingMaker) && pendingMaker != Api.Id && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }
             </td></tr> }
         </tbody></table>@if (!FilteredModels().Any()) { <p class="empty">No model versions match this filter.</p> }</div>
@@ -1557,6 +1558,14 @@ else
         if (!confirmed) return;
         await Api.Post($"api/v1/models/{Text(row["id"])}/suspend", new { });
         notice = $"Model {row["name"]} suspended. No {row["kind"]} model is active until another is approved — evidence for that kind now escalates instead of passing.";
+        await Load();
+        await ScrollTopNotice();
+    });
+    async Task DeleteModelRow(JsonNode row) => await Run(async () => {
+        var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", $"Delete model {row["name"]} {row["version"]} ({row["status"]})? Its artifact is purged and pending activations are withdrawn. This cannot be undone.");
+        if (!confirmed) return;
+        await Api.Delete($"api/v1/models/{Text(row["id"])}");
+        notice = $"Model {row["name"]} {row["version"]} deleted.";
         await Load();
         await ScrollTopNotice();
     });
