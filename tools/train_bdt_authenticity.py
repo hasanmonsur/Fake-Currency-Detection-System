@@ -461,6 +461,25 @@ def main() -> None:
     print(f"split notes: train={len(train_notes)} val={len(val_notes)} test={len(test_notes)}")
     print(f"test near-duplicates of train: {test_dedup['duplicates']}/{len(test_notes)}")
 
+    args.output.mkdir(parents=True, exist_ok=True)
+    split_record = {
+        "seed": args.seed,
+        "policy": "stratified by class at the note-folder level (never by image)",
+        "train": sorted(f"{n['label']}:{n['folder'].name}" for n in train_notes),
+        "validation": sorted(f"{n['label']}:{n['folder'].name}" for n in val_notes),
+        "heldout": sorted(f"{n['label']}:{n['folder'].name}" for n in test_notes),
+        "heldout_flagged_as_train_duplicate": sorted(
+            note_id
+            for note_id, flag in (
+                (f"{n['label']}:{n['folder'].name}", flag)
+                for n, flag in zip(test_notes, test_flags, strict=True)
+            )
+            if flag
+        ),
+        "dedup_threshold": args.dedup_threshold,
+    }
+    (args.output / "split.json").write_text(json.dumps(split_record, indent=2), encoding="utf-8")
+
     def rows_for(
         selected: list[dict], flags: list[bool] | None = None
     ) -> list[tuple[Path, int, str]]:
@@ -599,6 +618,24 @@ def main() -> None:
         )["metrics"]
         print(f"TEST gain {gain}: {brightness_shift[f'gain_{gain}']['accuracy']:.4f}")
 
+    duplicate_notes = set(split_record["heldout_flagged_as_train_duplicate"])
+    grouped_views: dict[str, list[float]] = {}
+    grouped_label: dict[str, int] = {}
+    for prob, label, note in zip(test["probs"], test["labels"], test["notes"], strict=True):
+        grouped_views.setdefault(note, []).append(prob)
+        grouped_label[note] = label
+    heldout_predictions = [
+        {
+            "note": note,
+            "label": CLASS_NAMES[grouped_label[note]],
+            "mean_counterfeit": round(float(np.mean(probs)), 6),
+            "predicted": "counterfeit" if float(np.mean(probs)) >= 0.5 else "genuine",
+            "views": len(probs),
+            "flagged_train_duplicate": note in duplicate_notes,
+        }
+        for note, probs in sorted(grouped_views.items())
+    ]
+
     args.output.mkdir(parents=True, exist_ok=True)
     dummy = torch.zeros(1, 3, SIZE, SIZE)
     onnx_path = args.output / "screening.onnx"
@@ -679,6 +716,7 @@ def main() -> None:
         "test_note_raw": test_note["metrics"],
         "test_note_dedup": clean_note["metrics"] if clean_note else None,
         "heldout_brightness_shift": brightness_shift,
+        "heldout_predictions": heldout_predictions,
         "validation_thresholds": thresholds,
         "validation_threshold_sweep": threshold_sweep(
             val_note["note_probs"], val_note["note_labels"]

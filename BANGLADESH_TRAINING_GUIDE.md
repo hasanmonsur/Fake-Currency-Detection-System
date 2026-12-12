@@ -164,6 +164,27 @@ augmentation-built fakes, geographically limited genuine sample. This is a
 research screening signal; the decision engine still never auto-PASSes and the
 commercial gate remains closed.
 
+#### Why JaalTaka and not a ready-made model? (web survey, Dec 2026)
+
+No downloadable pretrained genuine/counterfeit weights for Bangladeshi taka
+were found anywhere: GitHub/Hugging Face/Roboflow hits are Indian, Nepali,
+Malaysian or Philippine note models (wrong currency — applying one to taka
+would be invalid), denomination-only detectors (e.g. a YOLOv8 BDT recogniser;
+BankNote-Net is a currency/denomination encoder for assistive recognition,
+not authenticity), or papers without released weights. JaalTaka is the only
+public BDT dataset with RAB-sourced counterfeits. The authors' best reported
+architecture is DenseNet121 (0.989 accuracy, Data in Brief Table 6), but under
+a random split that leaks augmented copies of the same physical note across
+train/test, so that ranking is not trustworthy evidence for deployment; we
+therefore train a small local MobileNetV3 and report leakage-audited,
+de-duplicated metrics. A second, independently published dataset —
+*Bangladeshi Counterfeit Currency Image Dataset*
+(`10.17632/gzzz5nrvbn.1`, CC BY 4.0; 1,286 images: 1,199 genuine, only 87
+counterfeit) — is used as an **external diagnostic**, not training data,
+via `tools/eval_bdt_external.py`. Its tiny counterfeit count and whole-image
+framing mean its numbers corroborate or challenge robustness; they are not
+comparable to the held-out per-view metrics.
+
 ## 5. Train anomaly models (genuine-only)
 
 ```powershell
