@@ -445,8 +445,15 @@ def main() -> None:
             limited += [n for n in notes if n["label"] == label][: args.max_notes]
         notes = limited
 
-    for note in notes:
+    def _attach_fingerprint(note: dict) -> dict:
         note["fingerprint"] = fingerprint(note["images"])
+        return note
+
+    # Decoding 8,340 large JPEGs single-threaded took ~20 minutes; cv2 decode
+    # releases the GIL, so parallelise (order-preserving map).
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        notes = list(pool.map(_attach_fingerprint, notes))
+    print(f"fingerprints computed for {len(notes)} notes", flush=True)
 
     counts = {
         "genuine": sum(1 for n in notes if n["label"] == 0),
@@ -568,12 +575,15 @@ def main() -> None:
         val_acc = val_notes_eval["metrics"]["accuracy"]
         print(
             f"epoch {epoch + 1}/{args.epochs} loss={total_loss / max(len(train_rows), 1):.4f} "
-            f"val_view_acc={val['accuracy']:.4f} val_note_acc={val_acc:.4f}"
+            f"val_view_acc={val['accuracy']:.4f} val_note_acc={val_acc:.4f}",
+            flush=True,
         )
         if val_acc > best_val:
             best_val = val_acc
             best_state = copy.deepcopy(model.state_dict())
             stale = 0
+            # Persist immediately: a killed run must not lose the best weights.
+            torch.save(best_state, args.output / "best_state.pt")
         else:
             stale += 1
             if args.patience and stale >= args.patience:
