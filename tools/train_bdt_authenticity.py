@@ -255,7 +255,9 @@ def dedup_flags(
     }
 
 
-def evaluate_per_view(model, rows, device, cache: dict[str, str] | None = None) -> dict:
+def evaluate_per_view(
+    model, rows, device, cache: dict[str, str] | None = None, gain: float = 1.0
+) -> dict:
     import torch
 
     model.eval()
@@ -265,9 +267,10 @@ def evaluate_per_view(model, rows, device, cache: dict[str, str] | None = None) 
     correct = 0
     with torch.no_grad():
         for path, label, note_id in rows:
-            tensor = to_tensor(
-                load_canvas(path, augment=False, rng=random.Random(0), cache=cache)
-            ).to(device)
+            canvas = load_canvas(path, augment=False, rng=random.Random(0), cache=cache)
+            if gain != 1.0:
+                canvas = np.clip(canvas.astype(np.float32) * gain, 0, 255).astype(np.uint8)
+            tensor = to_tensor(canvas).to(device)
             logits = model(tensor.unsqueeze(0))
             prob = float(torch.softmax(logits, dim=1)[0, 1].item())
             probs.append(prob)
@@ -380,6 +383,15 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--threads", type=int, default=6, help="CPU inference/training threads (default 6)"
+    )
+    parser.add_argument(
+        "--patience",
+        type=int,
+        default=3,
+        help="stop after N epochs without improvement (0 disables)",
+    )
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument(
         "--dedup-threshold",
@@ -421,7 +433,7 @@ def main() -> None:
     torch.manual_seed(args.seed)
     random.seed(args.seed)
     np.random.seed(args.seed)
-    torch.set_num_threads(4)
+    torch.set_num_threads(args.threads)
     device = torch.device("cpu")
 
     notes = collect_notes(args.dataset_root)
@@ -521,6 +533,7 @@ def main() -> None:
 
     best_val = -1.0
     best_state = None
+    stale = 0
     for epoch in range(args.epochs):
         model.train()
         total_loss = 0.0
@@ -541,6 +554,12 @@ def main() -> None:
         if val_acc > best_val:
             best_val = val_acc
             best_state = copy.deepcopy(model.state_dict())
+            stale = 0
+        else:
+            stale += 1
+            if args.patience and stale >= args.patience:
+                print(f"early stop: no held-out note improvement for {stale} epoch(s)")
+                break
     if best_state is not None:
         model.load_state_dict(best_state)
     model.eval()
@@ -569,6 +588,16 @@ def main() -> None:
     print("TEST raw:", json.dumps(test_note["metrics"]["accuracy"]))
     if clean_note:
         print("TEST dedup:", json.dumps(clean_note["metrics"]["accuracy"]))
+
+    # Exposure robustness: a classifier that only learned one camera's white
+    # balance collapses under a small gain shift. Record it instead of hiding it.
+    brightness_shift: dict[str, dict] = {}
+    for gain in (0.85, 1.15):
+        shifted = evaluate_per_view(model, test_rows, device, canvas_cache, gain=gain)
+        brightness_shift[f"gain_{gain}"] = note_level_metrics(
+            shifted["probs"], shifted["labels"], shifted["notes"]
+        )["metrics"]
+        print(f"TEST gain {gain}: {brightness_shift[f'gain_{gain}']['accuracy']:.4f}")
 
     args.output.mkdir(parents=True, exist_ok=True)
     dummy = torch.zeros(1, 3, SIZE, SIZE)
@@ -649,6 +678,7 @@ def main() -> None:
         "test_view": {"accuracy": test["accuracy"], "count": test["count"]},
         "test_note_raw": test_note["metrics"],
         "test_note_dedup": clean_note["metrics"] if clean_note else None,
+        "heldout_brightness_shift": brightness_shift,
         "validation_thresholds": thresholds,
         "validation_threshold_sweep": threshold_sweep(
             val_note["note_probs"], val_note["note_labels"]
