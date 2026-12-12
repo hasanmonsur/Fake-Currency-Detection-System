@@ -62,19 +62,23 @@ class CronJob:
 class CronScheduler:
     def __init__(self, jobs: list[CronJob] | None = None) -> None:
         self.jobs: dict[str, CronJob] = {job.name: job for job in (jobs or [])}
-        # Serialize job execution: manual run-now must never overlap a
-        # scheduled run of the same (or another) job — dedupe races in the
-        # ingest scan produced duplicate decisions before this lock existed.
-        self._lock = threading.Lock()
+        # Serialize per job, not globally: a manual run-now must never overlap
+        # a scheduled run of the SAME job (dedupe races in the ingest scan
+        # produced duplicate decisions before this lock existed), but a long
+        # folder-ingest scan must not starve ocr-backfill/sync-flush — with a
+        # single global lock the backfill literally never ran while scans
+        # were in flight, so no teaching samples were ever created.
+        self._locks: dict[str, threading.Lock] = {name: threading.Lock() for name in self.jobs}
 
     def register(self, job: CronJob) -> None:
         self.jobs[job.name] = job
+        self._locks.setdefault(job.name, threading.Lock())
 
     def status(self) -> list[dict[str, Any]]:
         return [self.jobs[name].status() for name in sorted(self.jobs)]
 
     def _execute(self, job: CronJob, now: datetime) -> None:
-        with self._lock:
+        with self._locks.setdefault(job.name, threading.Lock()):
             try:
                 result = job.action()
                 job.record(result if isinstance(result, dict) else {"result": result}, None, now)

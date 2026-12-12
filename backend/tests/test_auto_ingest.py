@@ -302,3 +302,56 @@ def test_scan_once_routing_ocr_failure_uses_fallback_profile(ingest_setup):
     assert summary["processed"] == 2 and summary["errors"] == 0
     assert summary["profiles"] == {"BDT:500:2023": 2}
     assert summary["routing"] == {"fallback": 2}
+
+
+def test_cron_jobs_do_not_block_each_other():
+    import threading
+
+    from banknoteai.application.cron import CronJob, CronScheduler
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow():
+        started.set()
+        release.wait(timeout=30)
+        return {"slow": True}
+
+    scheduler = CronScheduler(
+        [
+            CronJob("slow-job", 60, slow),
+            CronJob("fast-job", 60, lambda: {"fast": True}),
+        ]
+    )
+    slow_thread = threading.Thread(target=lambda: scheduler.run_now("slow-job"), daemon=True)
+    slow_thread.start()
+    assert started.wait(timeout=5)
+
+    outcome: dict = {}
+    fast_thread = threading.Thread(
+        target=lambda: outcome.update(scheduler.run_now("fast-job")), daemon=True
+    )
+    fast_thread.start()
+    fast_thread.join(timeout=10)
+    finished_before_release = not fast_thread.is_alive()
+    release.set()
+    slow_thread.join(timeout=10)
+    assert finished_before_release
+    assert outcome.get("last_result") == {"fast": True}
+
+
+def test_scan_once_caches_routing_ocr_by_image_sha(ingest_setup):
+    service, _factory = ingest_setup
+    service.route_by_ocr = True
+    calls = {"n": 0}
+
+    def counting_reader(image):
+        calls["n"] += 1
+        return {"text": "পাঁচশত টাকা", "denominations": []}
+
+    service.ocr_reader = counting_reader
+    first = service.scan_once()
+    assert first["processed"] == 2 and calls["n"] == 2
+    second = service.scan_once()
+    assert second["processed"] == 0 and second["skipped"] == 2
+    assert calls["n"] == 2  # cached routing: no re-OCR just to dedupe-skip

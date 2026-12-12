@@ -128,6 +128,11 @@ class AutoIngestService:
         )
         self.ocr_reader = ocr_reader or run_ocr
         self.route_by_ocr = route_by_ocr
+        # OCR routing is deterministic per image; cache decisions by SHA so
+        # rescans don't re-OCR every already-decided file just to skip it.
+        # Invalidated whenever the enabled-profile signature changes.
+        self._route_cache: dict[str, RoutingDecision] = {}
+        self._route_cache_signature: tuple = ()
 
     # ------------------------------------------------------------------
     def _operator_and_device(self):
@@ -151,10 +156,13 @@ class AutoIngestService:
         return operator, device
 
     # ------------------------------------------------------------------
-    def _route_image(self, data: bytes, profiles: list[Any]) -> RoutingDecision:
+    def _route_image(self, data: bytes, profiles: list[Any], digest: str) -> RoutingDecision:
         """OCR-read the image and pick its best profile; never raises."""
         if not self.route_by_ocr:
             return RoutingDecision(self.profile_key, None, None, "fallback", 0.0, ())
+        cached = self._route_cache.get(digest)
+        if cached is not None:
+            return cached
         ocr_result: dict[str, Any] | None = None
         try:
             image = _decode_image_bytes(data)
@@ -166,7 +174,9 @@ class AutoIngestService:
                 self.profile_key,
                 exc_info=True,
             )
-        return route_profile(ocr_result, profiles, self.profile_key)
+        decision = route_profile(ocr_result, profiles, self.profile_key)
+        self._route_cache[digest] = decision
+        return decision
 
     def _enabled_profiles(self) -> list[Any]:
         if not self.route_by_ocr or self.profile_provider is None:
@@ -207,11 +217,24 @@ class AutoIngestService:
         )
         summary["scanned"] = len(files)
         profiles = self._enabled_profiles()
+        signature = tuple(
+            sorted(
+                (
+                    str(p.key),
+                    str(getattr(p, "profile_version", "")),
+                    bool(getattr(p, "enabled", True)),
+                )
+                for p in profiles
+            )
+        )
+        if signature != self._route_cache_signature:
+            self._route_cache.clear()
+            self._route_cache_signature = signature
         for path in files:
             try:
                 data = path.read_bytes()
                 digest = sha256_hex(data)
-                route = self._route_image(data, profiles)
+                route = self._route_image(data, profiles, digest)
                 profile_key = route.profile_key
                 with self.uow_factory() as uow:
                     existing = uow.decisions.by_image_sha(digest, profile_key)
