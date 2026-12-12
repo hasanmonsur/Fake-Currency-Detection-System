@@ -74,6 +74,12 @@ window.bankNoteUi = {
   scrollToId(id) {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Double rAF: Blazor re-renders after the handler, so retry once the
+    // banner actually exists in the DOM.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const again = document.getElementById(id);
+      if (again) again.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
   },
 };
 

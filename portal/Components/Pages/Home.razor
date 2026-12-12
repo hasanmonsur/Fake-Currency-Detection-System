@@ -26,8 +26,8 @@
 <section class="content"><p class="eyebrow">BANKNOTE AUTHENTICATION PLATFORM</p><h1>@(Api.SignedIn ? L(tab) : L("Welcome to your counter."))</h1>
 <p class="sub">Capture evidence, inspect results and keep every decision accountable.</p>
 <div class="notice" role="status">Research screening only · Commercial authentication is unavailable pending hardware qualification and independent model validation. Results require qualified review.</div>
-@if (error is not null) { <div class="error" role="alert">@error</div> }
-@if (notice is not null) { <div class="success" role="status">@notice</div> }
+@if (error is not null) { <div class="error" id="top-notice" role="alert">@error</div> }
+@if (notice is not null) { <div class="success" id="top-notice" role="status">@notice</div> }
 @if (!Api.SignedIn)
 {
     <form class="panel login" @onsubmit="SignIn" @onsubmit:preventDefault>
@@ -382,10 +382,11 @@ else
         </select></div></div></div>
         <div class="panel table-wrap"><h2>@L("Model versions")</h2><table><thead><tr><th scope="col">@L("Model")</th><th scope="col">@L("Kind")</th><th scope="col">@L("Status")</th><th scope="col">@L("Registered")</th><th scope="col">@L("Activated")</th><th scope="col">@L("Signing key")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var row in FilteredModels()) { <tr><td><strong>@row["name"]</strong><br /><small class="hint">version @row["version"]</small></td><td>@row["kind"]</td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span>
-            @if (row["status"]?.ToString() == "ACTIVE") { <br /><small class="hint">@L("Serving") @row["kind"]</small> }
+            @if (pendingActivations.Contains(Text(row["id"]))) { <br /><small class="hint">@L("Activation pending checker approval")</small> }
+            else if (row["status"]?.ToString() == "ACTIVE") { <br /><small class="hint">@L("Serving") @row["kind"]</small> }
             else if (activationChecks.TryGetValue(Text(row["id"]), out var chk)) { <br /><small class="hint">@(Flag(chk["eligible"]) ? L("Ready to activate") : $"{L("Blocked")}: {FailedDetail(chk)}")</small> }</td><td>@FmtDate(row["created_at"])</td><td>@FmtDate(row["activated_at"])</td><td><span class="mono" title="@row["signing_key_id"]">@Short(row["signing_key_id"])</span></td><td>
             @if (row["status"]?.ToString() == "ACTIVE" && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => SuspendModelRow(row)">Suspend</button> }
-            @if ((row["status"]?.ToString() is "SUSPENDED" or "SUPERSEDED") && Api.Can("model:write")) { <button disabled="@busy" title="@BlockedReason(row)" @onclick="() => ProposeActivationRow(row)">Propose activation</button> }
+            @if ((row["status"]?.ToString() is "SUSPENDED" or "SUPERSEDED") && Api.Can("model:write")) { <button disabled="@(busy || pendingActivations.Contains(Text(row["id"])))" title="@BlockedReason(row)" @onclick="() => ProposeActivationRow(row)">@(pendingActivations.Contains(Text(row["id"])) ? L("Pending approval") : L("Propose activation"))</button> }
             @if (pendingActivations.Contains(Text(row["id"])) && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }
             </td></tr> }
         </tbody></table>@if (!FilteredModels().Any()) { <p class="empty">No model versions match this filter.</p> }</div>
@@ -703,6 +704,8 @@ else
         ["Enabled"] = "সক্রিয়",
         ["Profile details"] = "প্রোফাইল বিবরণ",
         ["Edit profile"] = "প্রোফাইল সম্পাদনা করুন",
+        ["Activation pending checker approval"] = "সক্রিয়করণ অনুমোদনের অপেক্ষায়",
+        ["Pending approval"] = "অনুমোদন মুলতুবি",
         ["Ready to activate"] = "সক্রিয় করতে প্রস্তুত",
         ["Blocked"] = "অবরুদ্ধ",
         ["Propose rollback"] = "রোলব্যাক প্রস্তাব করুন",
@@ -1548,21 +1551,26 @@ else
         await Api.Post($"api/v1/models/{Text(row["id"])}/suspend", new { });
         notice = $"Model {row["name"]} suspended. No {row["kind"]} model is active until another is approved — evidence for that kind now escalates instead of passing.";
         await Load();
+        await ScrollTopNotice();
     });
     async Task ProposeActivationRow(JsonNode row) => await Run(async () => {
         if (!ActivationEligible(row))
         {
             error = $"Cannot propose activation: {BlockedReason(row)}";
+            await ScrollTopNotice();
             return;
         }
         await Api.Post($"api/v1/models/{Text(row["id"])}/propose-activation", new { });
         notice = "Activation proposed — a different administrator must approve it (Approvals page or the button here).";
         await Load();
+        await ScrollTopNotice();
     });
+    async Task ScrollTopNotice() => await Js.InvokeVoidAsync("bankNoteUi.scrollToId", "top-notice");
     async Task ProposeRollback(string kind) => await Run(async () => {
         var approval = await Api.Post($"api/v1/models/rollback/{kind}", new { });
         notice = $"Rollback proposed for {kind} — a different administrator must approve it in Approvals (request {Short(approval["id"])}).";
         await Load();
+        await ScrollTopNotice();
     });
     async Task VerifyAudit() => await Run(async () => { auditVerify = await Api.Get("api/v1/audit/verify"); });
     async Task RunJobNow(JsonNode job) => await Run(async () => {
