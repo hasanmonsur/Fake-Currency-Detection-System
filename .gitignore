@@ -20,3 +20,6 @@ backend/build/
 *.key
 *.pem
 .local/
+# Scanner-agent capture spool (evidence bundles are runtime data, not source)
+/data/
+agent/data/
