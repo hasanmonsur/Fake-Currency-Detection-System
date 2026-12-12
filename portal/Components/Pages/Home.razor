@@ -54,7 +54,7 @@ else
     <div class="toolbar"><span>@Api.Role · @Api.Username</span><button @onclick="Refresh" disabled="@busy">@(busy ? L("Loading…") : L("Refresh"))</button></div>
     @if (tab == "Overview")
     {
-        <div class="panel table-wrap"><h2>@L("Decision activity · last 24 hours")</h2><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Decisions")</th></tr></thead><tbody>@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
+        <div class="panel table-wrap"><h2>@L("Decision activity · last 24 hours")</h2><div class="report-btn-row"><button class="quiet" disabled="@busy" @onclick="ReportOverviewActivity">@L("Report")</button></div><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Decisions")</th></tr></thead><tbody>@foreach (var result in new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
         { <tr><td><span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result)</span></td><td>@(data?["counts"]?[result]?.ToString() ?? "0")</td></tr> }</tbody></table></div>
         <div class="panel"><h2>@L("Keep the evidence complete.")</h2><p>A decision depends on the configured mandatory features and capture channels. Missing evidence requires review or another capture.</p><p>@L("Pending synchronization:") <b>@(data?["pending_sync"]?.ToString() ?? "—")</b></p></div>
         <div class="metrics">
@@ -63,7 +63,7 @@ else
             <div class="panel metric-tile"><strong>@ShortModel(classifierModel)</strong><small>@L("Active classifier model")</small></div>
             <div class="panel metric-tile"><strong>@ShortModel(anomalyModel)</strong><small>@L("Active anomaly model")</small></div>
         </div>
-        <div class="panel table-wrap"><h2>@L("Latest decisions")</h2><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Score")</th><th scope="col">@L("Created")</th></tr></thead><tbody>
+        <div class="panel table-wrap"><h2>@L("Latest decisions")</h2><div class="report-btn-row"><button class="quiet" disabled="@(busy || !recentDecisions.Any())" @onclick="ReportRecentDecisions">@L("Report")</button></div><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Score")</th><th scope="col">@L("Created")</th></tr></thead><tbody>
         @foreach (var row in recentDecisions) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
         </tbody></table>@if (!recentDecisions.Any()) { <p class="empty">No decisions yet. Use Analyze to screen your first note.</p> }</div>
     }
@@ -116,7 +116,7 @@ else
         }
         @if (sessionAnalyses.Any())
         {
-            <div class="panel table-wrap"><h2>@L("This session")</h2><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Score")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
+            <div class="panel table-wrap"><h2>@L("This session")</h2><div class="report-btn-row"><button class="quiet" disabled="@busy" @onclick="ReportSessionAnalyses">@L("Report")</button></div><table><thead><tr><th scope="col">@L("Verdict")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Score")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
             @foreach (var row in sessionAnalyses) { <tr><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td><button class="quiet" @onclick="() => ViewSession(row)">View</button></td></tr> }
             </tbody></table></div>
         }
@@ -145,7 +145,7 @@ else
                 <p class="hint">@L("Denomination suggestions (raw text is never rewritten):")</p>
                 <p>@foreach (var d in denoms) { <button class="quiet mono" @onclick="() => SetDenomination(d)">@Text(d?["raw"]) → @Text(d?["suggested"])</button> }</p>
             }
-            <div class="table-wrap"><table><thead><tr><th scope="col">@L("Line")</th><th scope="col">@L("Confidence")</th><th scope="col">@L("Engine")</th></tr></thead><tbody>
+            <div class="report-btn-row"><button class="quiet" @onclick="ReportOcrLines">@L("Report")</button></div><div class="table-wrap"><table><thead><tr><th scope="col">@L("Line")</th><th scope="col">@L("Confidence")</th><th scope="col">@L("Engine")</th></tr></thead><tbody>
             @foreach (var line in ocrResult["lines"]?.AsArray().OfType<JsonNode>() ?? []) { <tr><td>@line["text"]</td><td>@Percent(line["confidence"])</td><td><span class="mono">@line["engine"]@(AgreementSuffix(line))</span></td></tr> }
             </tbody></table>@if (ocrResult["lines"]?.AsArray().Count == 0) { <p class="empty">No text detected. Try a sharper, well-lit scan.</p> }</div>
         }
@@ -174,7 +174,7 @@ else
         {
             <div class="success" role="status">@exportResult["samples"] @L("samples") → <span class="mono">@exportResult["manifest_path"]</span><br />Integrity: @(exportResult["audit"]?["integrity_ok"]) · Training-ready: @(exportResult["audit"]?["training_metadata_checks_passed"])</div>
         }
-        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Image")</th><th scope="col">@L("Label")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Serial number")</th><th scope="col">@L("OCR text")</th><th scope="col">@L("Created")</th><th scope="col">@L("Actions")</th></tr></thead><tbody>
+        <div class="report-btn-row"><button class="quiet" disabled="@(busy || !learningSamples.Any())" @onclick="ReportLearnSamples">@L("Report")</button></div><div class="table-wrap"><table><thead><tr><th scope="col">@L("Image")</th><th scope="col">@L("Label")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Serial number")</th><th scope="col">@L("OCR text")</th><th scope="col">@L("Created")</th><th scope="col">@L("Actions")</th></tr></thead><tbody>
         @foreach (var row in learningSamples)
         {
             <tr><td>@if (learnThumbs.TryGetValue(Text(row["id"]), out var thumb)) { <img class="thumb" src="@thumb" alt="Sample thumbnail" /> }</td>
@@ -213,7 +213,7 @@ else
         @foreach (var result in new[] { "PASS", "SUSPECT", "REVIEW", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
         { <span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result): @CountVerdict(result)</span> }</p>
         <p class="hint"><strong>@L("In simple words:")</strong> @FriendlySummary()</p></div>
-        <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Verdict")</th><th>@L("Status")</th><th>@L("Next step")</th><th>@L("Profile")</th><th>@L("Score")</th><th>@L("Created")</th></tr></thead><tbody>
+        <div class="panel table-wrap"><div class="report-btn-row"><button class="quiet" disabled="@(busy || !Rows.Any())" @onclick="ReportAutoAnalysis">@L("Report")</button></div><table><thead><tr><th>@L("Decision")</th><th>@L("Verdict")</th><th>@L("Status")</th><th>@L("Next step")</th><th>@L("Profile")</th><th>@L("Score")</th><th>@L("Created")</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">@L("View")</button></td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td><strong>@FriendlyStatus(row["result"]?.ToString()).Status</strong></td><td>@FriendlyStatus(row["result"]?.ToString()).Action</td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No automatic analyses for this device yet. Drop note images into the watch folder or wait for the next scan.</p> }</div>
     }
@@ -241,7 +241,7 @@ else
         <div><label for="report-to">@L("To")</label><input id="report-to" type="datetime-local" @bind="reportTo" @bind:event="oninput" /></div>
         <div><label>&nbsp;</label><br /><button disabled="@busy" @onclick="GenerateReport">@L("Generate report")</button></div>
         </div></div>
-        <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Profile")</th><th>@L("Verdict")</th><th>@L("Score")</th><th>@L("Created")</th><th>@L("Review")</th></tr></thead><tbody>
+        <div class="panel table-wrap"><div class="report-btn-row"><button class="quiet" disabled="@(busy || !Rows.Any())" @onclick="ReportDecisions">@L("Report")</button></div><table><thead><tr><th>@L("Decision")</th><th>@L("Profile")</th><th>@L("Verdict")</th><th>@L("Score")</th><th>@L("Created")</th><th>@L("Review")</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">@L("View")</button></td><td>@row["profile_key"]</td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded for this verdict yet.</p> }</div>
     }
@@ -256,7 +256,7 @@ else
         @if (dailyCounts is not null)
         {
             <p class="hint">@dailyCounts["date"] · @L("Total notes") <strong>@dailyCounts["total_notes"]</strong> · @L("Total value") <strong>৳@dailyCounts["total_value"]</strong></p>
-            <div class="table-wrap"><table><thead><tr><th scope="col">@L("Denomination")</th><th scope="col">@L("Notes")</th><th scope="col">@L("Value")</th></tr></thead><tbody>
+            <div class="report-btn-row"><button class="quiet" disabled="@busy" @onclick="ReportDailyCounts">@L("Report")</button></div><div class="table-wrap"><table><thead><tr><th scope="col">@L("Denomination")</th><th scope="col">@L("Notes")</th><th scope="col">@L("Value")</th></tr></thead><tbody>
             @foreach (var row in dailyCounts["rows"]?.AsArray().OfType<JsonNode>() ?? [])
             { <tr><td>@(row["denomination"]?.ToString() ?? L("Unknown"))</td><td>@row["count"]</td><td>৳@row["value"]</td></tr> }
             </tbody><tfoot><tr><th scope="row">@L("Total")</th><th>@dailyCounts["total_notes"]</th><th>৳@dailyCounts["total_value"]</th></tr></tfoot></table>
@@ -274,7 +274,7 @@ else
         </select></div>
         @if (Api.Can("registry:approve")) { <div><label for="approval-comment">@L("Decision comment")</label><textarea id="approval-comment" class="comment-box" @bind="approvalComment" @bind:event="oninput" placeholder="Required to reject; optional to approve"></textarea></div> }
         </div></div>
-        <div class="panel table-wrap"><table><thead><tr><th scope="col">@L("Change")</th><th scope="col">@L("Resource")</th><th scope="col">@L("Status")</th><th scope="col">@L("Maker")</th><th scope="col">@L("Checker")</th><th scope="col">@L("Comment")</th><th scope="col">@L("Created")</th><th scope="col">@L("Actions")</th></tr></thead><tbody>
+        <div class="panel table-wrap"><div class="report-btn-row"><button class="quiet" disabled="@(busy || !FilteredApprovals().Any())" @onclick="ReportApprovals">@L("Report")</button></div><table><thead><tr><th scope="col">@L("Change")</th><th scope="col">@L("Resource")</th><th scope="col">@L("Status")</th><th scope="col">@L("Maker")</th><th scope="col">@L("Checker")</th><th scope="col">@L("Comment")</th><th scope="col">@L("Created")</th><th scope="col">@L("Actions")</th></tr></thead><tbody>
         @foreach (var row in FilteredApprovals())
         { <tr><td><strong>@ApprovalKindLabel(row["kind"]?.ToString())</strong><br /><small class="mono hint">@row["kind"]</small></td><td>@row["resource_type"]<br /><span class="mono" title="@row["resource_id"]">@Short(row["resource_id"])</span></td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span></td><td><span class="mono" title="@row["maker_id"]">@Short(row["maker_id"])</span></td><td>@if (row["checker_id"] is null) { <span>—</span> } else { <span class="mono" title="@row["checker_id"]">@Short(row["checker_id"])</span> }</td><td>@(row["comment"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td>
             @if (row["status"]?.ToString() == "PENDING" && Api.Can("registry:approve") && row["maker_id"]?.ToString() != Api.Id)
@@ -287,7 +287,7 @@ else
     }
     else if (tab == "Profiles")
     {
-        <div class="panel table-wrap"><h2>@L("Currency profiles")</h2><table><thead><tr><th scope="col">@L("Currency")</th><th scope="col">@L("Key")</th><th scope="col">@L("Version")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
+        <div class="panel table-wrap"><h2>@L("Currency profiles")</h2><div class="report-btn-row"><button class="quiet" disabled="@(busy || !Rows.Any())" @onclick="ReportProfiles">@L("Report")</button></div><table><thead><tr><th scope="col">@L("Currency")</th><th scope="col">@L("Key")</th><th scope="col">@L("Version")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selectedProfileDetail?["key"]?.ToString() == row["key"]?.ToString() ? "row-selected" : "")"><td><strong>@row["code"] @row["denomination"]</strong> · series @row["series"]</td><td><span class="mono">@row["key"]</span></td><td>@row["profile_version"]</td><td><span class="badge @(Flag(row["enabled"]) ? "st-pass" : "st-unavailable")">@(Flag(row["enabled"]) ? "ENABLED" : "DISABLED")</span></td><td><button class="quiet" @onclick="() => LoadProfileDetailFor(row)">@L("Details")</button>
             @if (Api.Can("registry:write")) { <button class="quiet" @onclick="() => EditProfile(row)">@L("Edit")</button> <button class="quiet" @onclick="() => ToggleProfileEnabled(row)">@(Flag(row["enabled"]) ? L("Disable") : L("Enable"))</button> <button class="quiet danger-btn" @onclick="() => DeleteProfile(row)">@L("Delete")</button> }</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No currency profiles registered.</p> }</div>
@@ -305,7 +305,7 @@ else
                 <tr><th scope="row">Notes</th><td>@selectedProfileDetail["notes"]</td></tr>
             </tbody></table>
             <h3>Security features</h3>
-            <div class="table-wrap"><table><thead><tr><th scope="col">Feature</th><th scope="col">Verifier kind</th><th scope="col">Requirement</th><th scope="col">Weight</th><th scope="col">Channel</th></tr></thead><tbody>
+            <div class="report-btn-row"><button class="quiet" @onclick="ReportProfileFeatures">@L("Report")</button></div><div class="table-wrap"><table><thead><tr><th scope="col">Feature</th><th scope="col">Verifier kind</th><th scope="col">Requirement</th><th scope="col">Weight</th><th scope="col">Channel</th></tr></thead><tbody>
             @foreach (var feature in selectedProfileDetail["features"]?.AsArray().OfType<JsonNode>() ?? [])
             { <tr><td>@feature["label"]<br /><small class="mono hint">@feature["id"]</small></td><td><span class="mono">@feature["kind"]</span></td><td><span class="badge @(Flag(feature["mandatory"]) ? "st-inconclusive" : "st-unavailable")">@(Flag(feature["mandatory"]) ? "MANDATORY" : "supporting")</span></td><td>@feature["weight"]</td><td>@feature["channel"]</td></tr> }
             </tbody></table></div></div></div></div>
@@ -361,7 +361,7 @@ else
         {
             <div class="banner banner-warning" role="status"><strong>Device enrolled — save this API key now (shown once).</strong>Device @enrolledName (<span class="mono">@enrolledSerial</span>):<br /><span class="mono key-box">@enrolledKey</span></div>
         }
-        <div class="panel table-wrap"><h2>@L("Capture devices")</h2><table><thead><tr><th scope="col">@L("Device")</th><th scope="col">@L("Serial")</th><th scope="col">@L("Model / location")</th><th scope="col">@L("Channels")</th><th scope="col">@L("Status")</th><th scope="col">@L("Last seen")</th>@if (Api.Can("device:manage")) { <th scope="col">@L("Availability")</th> }</tr></thead><tbody>
+        <div class="panel table-wrap"><h2>@L("Capture devices")</h2><div class="report-btn-row"><button class="quiet" disabled="@(busy || !Rows.Any())" @onclick="ReportDevices">@L("Report")</button></div><table><thead><tr><th scope="col">@L("Device")</th><th scope="col">@L("Serial")</th><th scope="col">@L("Model / location")</th><th scope="col">@L("Channels")</th><th scope="col">@L("Status")</th><th scope="col">@L("Last seen")</th>@if (Api.Can("device:manage")) { <th scope="col">@L("Availability")</th> }</tr></thead><tbody>
         @foreach (var row in Rows) { <tr><td><strong>@row["name"]</strong></td><td><span class="mono">@row["serial_number"]</span></td><td>@row["model"]<br /><small class="hint">@row["location"]</small></td><td>@string.Join(", ", row["channels"]?.AsArray().Select(c => c?.ToString()) ?? [])</td><td><span class="badge @BadgeClass(row["status"])" title="Device status: @row["status"]">@row["status"]</span></td><td>@FmtDate(row["last_seen_at"])</td>
         @if (Api.Can("device:manage")) { <td>@if (row["status"]?.ToString() == "OK") { <button disabled="@busy" @onclick='() => SetDeviceStatus(row, "OFFLINE")'>Set OFFLINE</button> } else { <button disabled="@busy" @onclick='() => SetDeviceStatus(row, "OK")'>Set OK</button> }</td> }</tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No devices enrolled yet.</p> }</div>
@@ -394,7 +394,7 @@ else
         <select id="model-filter" @bind="modelFilter">
             <option value="">All kinds</option><option value="classifier">Classifier</option><option value="anomaly">Anomaly</option><option value="research_screening">Research screening</option>
         </select></div></div></div>
-        <div class="panel table-wrap"><h2>@L("Model versions")</h2><table><thead><tr><th scope="col">@L("Model")</th><th scope="col">@L("Kind")</th><th scope="col">@L("Status")</th><th scope="col">@L("Registered")</th><th scope="col">@L("Activated")</th><th scope="col">@L("Signing key")</th><th scope="col"></th></tr></thead><tbody>
+        <div class="panel table-wrap"><h2>@L("Model versions")</h2><div class="report-btn-row"><button class="quiet" disabled="@(busy || !FilteredModels().Any())" @onclick="ReportModels">@L("Report")</button></div><table><thead><tr><th scope="col">@L("Model")</th><th scope="col">@L("Kind")</th><th scope="col">@L("Status")</th><th scope="col">@L("Registered")</th><th scope="col">@L("Activated")</th><th scope="col">@L("Signing key")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var row in FilteredModels()) { <tr><td><strong>@row["name"]</strong><br /><small class="hint">version @row["version"]</small></td><td>@row["kind"]</td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span>
             @if (pendingActivations.Contains(Text(row["id"]))) { <br /><small class="hint">@L("Activation pending checker approval")</small> }
             else if (row["status"]?.ToString() == "ACTIVE") { <br /><small class="hint">@L("Serving") @row["kind"]</small> }
@@ -418,7 +418,7 @@ else
             { <div class="banner banner-success" role="status"><strong>Chain intact ✓</strong>@auditVerify["events"] events verified. Head: <span class="mono">@auditVerify["head_hash"]</span></div> }
             else { <div class="banner banner-danger" role="alert"><strong>Chain broken ✗</strong>Integrity failure at event #@auditVerify["broken_at"]. Escalate to an administrator immediately.</div> }
         }</div>
-        <div class="panel table-wrap"><table><thead><tr><th scope="col">@L("Seq")</th><th scope="col">@L("Time")</th><th scope="col">@L("Actor")</th><th scope="col">@L("Action")</th><th scope="col">@L("Resource")</th><th scope="col">@L("Hash")</th><th scope="col">@L("Details")</th></tr></thead><tbody>
+        <div class="panel table-wrap"><div class="report-btn-row"><button class="quiet" disabled="@(busy || !Rows.Any())" @onclick="ReportAudit">@L("Report")</button></div><table><thead><tr><th scope="col">@L("Seq")</th><th scope="col">@L("Time")</th><th scope="col">@L("Actor")</th><th scope="col">@L("Action")</th><th scope="col">@L("Resource")</th><th scope="col">@L("Hash")</th><th scope="col">@L("Details")</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr><td>@row["seq"]</td><td>@FmtDate(row["occurred_at"])</td><td>@row["actor"]<br /><small class="hint">@row["actor_role"]</small></td><td><span class="mono">@row["action"]</span></td><td>@row["resource_type"]<br /><span class="mono" title="@row["resource_id"]">@Short(row["resource_id"])</span></td><td><span class="mono" title="@row["event_hash"]">@Short(row["event_hash"])</span></td><td><details><summary>Inspect</summary><BankNoteAI.Portal.Components.Tables.KeyValueTable Data='row["payload"]' /></details></td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No audit events match this filter.</p> }</div>
     }
@@ -427,7 +427,7 @@ else
         <div class="panel"><h2>@L("Central synchronization")</h2><p>Decisions are stored locally first and published through the durable outbox. Flush sends pending messages to the central platform; the receiver deduplicates by idempotency key, so retries are safe.</p>
         <button class="primary" disabled="@busy" @onclick="FlushSync">@L("Flush outbox now →")</button></div>
         <div class="panel"><h2>@L("Background jobs (cron)")</h2><p class="hint">@L("Scheduled auto-read and check jobs running in the backend. Run now triggers an immediate execution.")</p>
-        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Job")</th><th scope="col">@L("Every")</th><th scope="col">@L("Last run")</th><th scope="col">@L("Next run")</th><th scope="col">@L("Last result")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
+        <div class="report-btn-row"><button class="quiet" disabled="@(busy || !cronJobs.Any())" @onclick="ReportCronJobs">@L("Report")</button></div><div class="table-wrap"><table><thead><tr><th scope="col">@L("Job")</th><th scope="col">@L("Every")</th><th scope="col">@L("Last run")</th><th scope="col">@L("Next run")</th><th scope="col">@L("Last result")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var job in cronJobs) { <tr><td><span class="mono">@job["name"]</span></td><td>@job["interval_seconds"]s</td><td>@(Flag(job["enabled"]) ? "ON" : "OFF")</td><td>@FmtDate(job["last_run_at"])</td><td>@FmtDate(job["next_run_at"])</td><td><span class="mono">@(job["last_error"]?.ToString() ?? job["last_result"]?.ToString() ?? "—")</span></td><td>@if (Api.Can("user:manage")) { <button disabled="@busy" @onclick="() => ToggleJob(job)">@(Flag(job["enabled"]) ? L("Turn off") : L("Turn on"))</button> } @if (Api.Can("sync:run")) { <button disabled="@busy" @onclick="() => RunJobNow(job)">Run now</button> } <button class="quiet" disabled="@busy" @onclick="() => ViewJob(job)">@L("View")</button> @if (Api.Can("user:manage")) { <button class="quiet" disabled="@busy" @onclick="() => EditJob(job)">@L("Edit")</button> <button class="quiet" disabled="@busy" @onclick="() => ResetJobStats(job)">@L("Reset stats")</button> <button class="quiet danger-btn" disabled="@busy" @onclick="() => DeleteJob(job)">@L("Delete")</button> }</td></tr> }
         </tbody></table>@if (!cronJobs.Any()) { <p class="empty">@L("No background jobs are running. Enable auto-ingest or sync in backend settings.")</p> }</div>
         @if (deletedJobs.Any())
@@ -438,7 +438,7 @@ else
         </div>
         <div class="panel"><h2>@L("Email alerts")</h2>
         <p class="hint">@(smtpConfigured ? $"SMTP configured ({smtpFrom})." : L("SMTP is not configured on the backend (BNAI_SMTP_HOST) — matching alerts are audit-logged as skipped instead of emailed."))</p>
-        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Rule")</th><th scope="col">@L("Device")</th><th scope="col">@L("Branch")</th><th scope="col">@L("Results")</th><th scope="col">@L("Recipients")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
+        <div class="report-btn-row"><button class="quiet" disabled="@(busy || !alertRules.Any())" @onclick="ReportAlertRules">@L("Report")</button></div><div class="table-wrap"><table><thead><tr><th scope="col">@L("Rule")</th><th scope="col">@L("Device")</th><th scope="col">@L("Branch")</th><th scope="col">@L("Results")</th><th scope="col">@L("Recipients")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var rule in alertRules) { <tr><td>@rule["name"]</td><td>@(rule["device_id"]?.ToString() ?? L("All devices"))</td><td>@(rule["branch"]?.ToString() ?? "—")</td><td>@string.Join(", ", rule["results"]?.AsArray().Select(v => v?.ToString()) ?? [])</td><td>@string.Join(", ", rule["emails"]?.AsArray().Select(v => v?.ToString()) ?? [])</td><td>@(Flag(rule["enabled"]) ? "ON" : "OFF")</td><td>@if (Api.Can("user:manage")) { <button disabled="@busy" @onclick="() => ToggleAlertRule(rule)">@(Flag(rule["enabled"]) ? L("Disable") : L("Enable"))</button> <button class="danger-btn" disabled="@busy" @onclick="() => DeleteAlertRule(rule)">@L("Delete")</button> }</td></tr> }
         </tbody></table>@if (!alertRules.Any()) { <p class="empty">@L("No email alert rules yet.")</p> }</div>
         @if (Api.Can("user:manage"))
@@ -454,7 +454,7 @@ else
         }
         </div>
         <div class="panel table-wrap"><h2>@L("Dead-letter queue")</h2><p class="hint">Messages that exhausted their retry budget land here. Requeue returns a message to the pending queue with a fresh attempt budget under the same idempotency key.</p>
-        <table><thead><tr><th scope="col">Idempotency key</th><th scope="col">@L("Aggregate")</th><th scope="col">@L("Attempts")</th><th scope="col">@L("Last error")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
+        <div class="report-btn-row"><button class="quiet" disabled="@(busy || !Rows.Any())" @onclick="ReportDeadLetters">@L("Report")</button></div><table><thead><tr><th scope="col">Idempotency key</th><th scope="col">@L("Aggregate")</th><th scope="col">@L("Attempts")</th><th scope="col">@L("Last error")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr><td><span class="mono" title="@row["idempotency_key"]">@row["idempotency_key"]</span></td><td>@row["aggregate_type"]<br /><span class="mono hint" title="@row["aggregate_id"]">@Short(row["aggregate_id"])</span></td><td>@row["attempts"]</td><td>@(row["last_error"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td><button disabled="@busy" @onclick="() => RequeueDeadLetter(row)">@L("Requeue")</button></td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">Dead-letter queue is empty. Every outbox message is publishable.</p> }</div>
     }
@@ -651,6 +651,31 @@ else
         </div>
     </div>
 }
+@if (showTableReportModal && tableReport is not null)
+{
+    <div class="modal-overlay" @onclick="() => showTableReportModal = false">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Report")</strong><span><button class="quiet" @onclick="PrintTableReport">@L("Print report")</button> <button class="quiet" @onclick="() => showTableReportModal = false">@L("Close")</button></span></div>
+            <div class="report-sheet">
+                <div class="report-header">
+                    <div class="report-brand">BankNoteAI<small>@L("Banknote screening system · Bangladesh")</small></div>
+                    <h3 class="report-title">@tableReport["title"]</h3>
+                    <p class="report-meta">@tableReport["context"]</p>
+                    <p class="report-meta">@L("Generated"): @tableReport["generated_at"] · @L("Generated by"): @(Api.Username ?? "—") · @L("Records"): @(tableReport["rows"]?.AsArray().Count ?? 0)</p>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Text(tableReport["summary"]))) { <div class="report-summary">@tableReport["summary"]</div> }
+                <table class="report-table"><thead><tr>@foreach (var header in tableReport["headers"]?.AsArray().OfType<JsonNode>() ?? []) { <th>@header</th> }</tr></thead><tbody>
+                @foreach (var row in tableReport["rows"]?.AsArray().OfType<JsonNode>() ?? [])
+                {
+                    <tr>@foreach (var cell in row?.AsArray().OfType<JsonNode>() ?? []) { <td>@cell</td> }</tr>
+                }
+                </tbody></table>
+                @if ((tableReport["rows"]?.AsArray().Count ?? 0) == 0) { <p class="empty">—</p> }
+                <div class="report-footer"><span>BankNoteAI · @L("Banknote screening system · Bangladesh") · @L("Screening only — not a commercial authentication decision.") @L("Confidential: internal use.")</span><span>@L("Generated") @tableReport["generated_at"] · @L("Page") <span class="report-page"></span></span></div>
+            </div>
+        </div>
+    </div>
+}
 @if (showReportModal && reportData is not null)
 {
     <div class="modal-overlay" @onclick="() => showReportModal = false">
@@ -812,6 +837,13 @@ else
         ["Add feature"] = "বৈশিষ্ট্য যোগ করুন",
         ["Remove"] = "সরান",
         ["Saving…"] = "সংরক্ষণ হচ্ছে…",
+        ["Report"] = "রিপোর্ট",
+        ["Records"] = "রেকর্ড",
+        ["Page"] = "পৃষ্ঠা",
+        ["Generated by"] = "তৈরি করেছেন",
+        ["Banknote screening system · Bangladesh"] = "ব্যাংকনোট স্ক্রিনিং সিস্টেম · বাংলাদেশ",
+        ["Screening only — not a commercial authentication decision."] = "শুধুমাত্র স্ক্রিনিং — এটি বাণিজ্যিক অথেনটিকেশন সিদ্ধান্ত নয়।",
+        ["Confidential: internal use."] = "গোপনীয়: অভ্যন্তরীণ ব্যবহারের জন্য।",
         ["Cancel edit"] = "সম্পাদনা বাতিল করুন",
         ["OCR details (from the reader above)"] = "OCR বিবরণ (উপরের রিডার থেকে)",
         ["Detected"] = "শনাক্ত",
@@ -990,6 +1022,8 @@ else
     JsonNode? sampleView;
     string? sampleImageUrl;
     bool showSampleModal;
+    JsonNode? tableReport;
+    bool showTableReportModal;
     string profileJson = "";
     string? profileJsonError;
     bool showForgot;
@@ -1598,6 +1632,165 @@ else
     string FriendlySummary() => lang == "bn"
         ? $"মোট {Rows.Count()}টি নোট স্বয়ংক্রিয়ভাবে পরীক্ষা করা হয়েছে — বৈধ {CountVerdict("PASS")}টি · সন্দেহজনক {CountVerdict("SUSPECT")}টি (সাবধানে রাখুন) · পর্যালোচনা প্রয়োজন {CountVerdict("REVIEW")}টি · আবার ছবি তুলতে হবে {CountVerdict("RESCAN")}টি"
         : $"Checked {Rows.Count()} notes automatically — {CountVerdict("PASS")} passed · {CountVerdict("SUSPECT")} suspect (keep safe) · {CountVerdict("REVIEW")} need a human check · {CountVerdict("RESCAN")} need a clearer photo";
+    void OpenTableReport(string title, string context, string[] headers, IEnumerable<string[]> rows, string summary = "")
+    {
+        var headerArray = new JsonArray();
+        foreach (var header in headers) headerArray.Add(JsonValue.Create(header));
+        var rowArray = new JsonArray();
+        foreach (var row in rows)
+        {
+            var cells = new JsonArray();
+            foreach (var cell in row) cells.Add(JsonValue.Create(string.IsNullOrWhiteSpace(cell) ? "—" : cell));
+            rowArray.Add(cells);
+        }
+        tableReport = new JsonObject
+        {
+            ["title"] = title,
+            ["context"] = context,
+            ["summary"] = summary,
+            ["generated_at"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            ["headers"] = headerArray,
+            ["rows"] = rowArray,
+        };
+        showTableReportModal = true;
+    }
+    async Task PrintTableReport() => await Js.InvokeVoidAsync("print").AsTask();
+    void ReportOverviewActivity()
+    {
+        var results = new[] { "PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" };
+        var total = results.Sum(r => int.TryParse(data?["counts"]?[r]?.ToString(), out var n) ? n : 0);
+        OpenTableReport(
+            L("Decision activity · last 24 hours"),
+            $"{L("Generated by")}: {Api.Username ?? "—"}",
+            [L("Verdict"), L("Decisions"), L("Share")],
+            results.Select(r =>
+            {
+                var count = int.TryParse(data?["counts"]?[r]?.ToString(), out var n) ? n : 0;
+                return new[] { VerdictLabel(r), count.ToString(), total == 0 ? "—" : $"{count * 100.0 / total:0.0}%" };
+            }),
+            $"{L("Total")}: {total}");
+    }
+    void ReportRecentDecisions() => OpenTableReport(
+        L("Latest decisions"), L("Overview"),
+        [L("Verdict"), L("Profile"), L("Score"), L("Created")],
+        recentDecisions.Select(row => new[] { VerdictLabel(row["result"]?.ToString()), Text(row["profile_key"]), Percent(row["evidence_score"]), FmtDate(row["created_at"]) }));
+    void ReportSessionAnalyses() => OpenTableReport(
+        L("This session"), L("Analyze"),
+        [L("Verdict"), L("Profile"), L("Score"), L("Created")],
+        sessionAnalyses.Select(row => new[] { VerdictLabel(row["result"]?.ToString()), Text(row["profile_key"]), Percent(row["evidence_score"]), Text(row["created_at"]) }));
+    void ReportOcrLines()
+    {
+        if (ocrResult is null) return;
+        OpenTableReport(
+            L("OCR text"), Text(ocrResult["engine"]),
+            [L("Line"), L("Confidence"), L("Engine")],
+            ocrResult["lines"]?.AsArray().OfType<JsonNode>().Select(line => new[] { Text(line["text"]), Percent(line["confidence"]), $"{Text(line["engine"])}{AgreementSuffix(line)}" }) ?? []);
+    }
+    void ReportLearnSamples() => OpenTableReport(
+        L("Collected samples"), $"{L("Currency profile")}: {teachProfile}",
+        [L("Label"), L("Profile"), L("Serial number"), L("OCR text"), L("Created")],
+        learningSamples.Select(row => new[] { AuthLabel(row["authenticity"]?.ToString()), Text(row["profile_key"]), Text(row["serial"]), Text(row["ocr_preview"]), FmtDate(row["created_at"]) }));
+    void ReportAutoAnalysis() => OpenTableReport(
+        L("Automatic analysis results"),
+        $"{L("Device")}: {(autoDeviceFilter.Length == 0 ? L("All devices") : autoDeviceFilter)} · {FriendlySummary()}",
+        [L("Decision"), L("Verdict"), L("Status"), L("Next step"), L("Profile"), L("Score"), L("Created")],
+        Rows.Select(row => new[]
+        {
+            Short(row["id"]), VerdictLabel(row["result"]?.ToString()),
+            FriendlyStatus(row["result"]?.ToString()).Status, FriendlyStatus(row["result"]?.ToString()).Action,
+            Text(row["profile_key"]), Percent(row["evidence_score"]), FmtDate(row["created_at"]),
+        }));
+    void ReportDecisions() => OpenTableReport(
+        L("Decisions"),
+        $"{L("Filter by verdict")}: {(decisionFilter.Length == 0 ? L("All verdicts") : VerdictLabel(decisionFilter))} · {L("Profile")}: {(decisionProfileFilter.Length == 0 ? L("All profiles") : decisionProfileFilter)}",
+        [L("Decision"), L("Profile"), L("Verdict"), L("Score"), L("Created"), L("Review")],
+        Rows.Select(row => new[] { Short(row["id"]), Text(row["profile_key"]), VerdictLabel(row["result"]?.ToString()), Percent(row["evidence_score"]), Text(row["created_at"]), Text(row["review_outcome"]) }));
+    void ReportDailyCounts()
+    {
+        if (dailyCounts is null) return;
+        OpenTableReport(
+            L("Daily denomination counts"), $"{dailyCounts["date"]}",
+            [L("Denomination"), L("Notes"), L("Value")],
+            dailyCounts["rows"]?.AsArray().OfType<JsonNode>().Select(row => new[] { Text(row["denomination"]), Text(row["count"]), $"৳{Text(row["value"])}" }) ?? [],
+            $"{L("Total notes")}: {dailyCounts["total_notes"]} · {L("Total value")}: ৳{dailyCounts["total_value"]}");
+    }
+    void ReportApprovals() => OpenTableReport(
+        L("Maker-checker queue"),
+        $"{L("Status")}: {(approvalFilter.Length == 0 ? L("All statuses") : approvalFilter)}",
+        [L("Change"), L("Resource"), L("Status"), L("Maker"), L("Checker"), L("Comment"), L("Created")],
+        FilteredApprovals().Select(row => new[]
+        {
+            ApprovalKindLabel(row["kind"]?.ToString()), $"{Text(row["resource_type"])}:{Text(row["resource_id"])}",
+            Text(row["status"]), Short(row["maker_id"]), Short(row["checker_id"]), Text(row["comment"]), FmtDate(row["created_at"]),
+        }));
+    void ReportProfiles() => OpenTableReport(
+        L("Currency profiles"), L("Profiles"),
+        [L("Currency"), L("Key"), L("Version"), L("Status")],
+        Rows.Select(row => new[] { $"{Text(row["code"])} {Text(row["denomination"])} · {Text(row["series"])}", Text(row["key"]), Text(row["profile_version"]), Flag(row["enabled"]) ? "ENABLED" : "DISABLED" }));
+    void ReportProfileFeatures()
+    {
+        if (selectedProfileDetail is null) return;
+        OpenTableReport(
+            $"{L("Security features")} — {Text(selectedProfileDetail["key"])}", Text(selectedProfileDetail["key"]),
+            [L("Feature ID"), L("Label"), L("Verifier kind"), L("Mandatory"), L("Weight"), L("Channel")],
+            selectedProfileDetail["features"]?.AsArray().OfType<JsonNode>().Select(f => new[]
+            {
+                Text(f["id"]), Text(f["label"]), Text(f["kind"]),
+                Flag(f["mandatory"]) ? "MANDATORY" : "supporting", Text(f["weight"]), Text(f["channel"]),
+            }) ?? []);
+    }
+    void ReportDevices() => OpenTableReport(
+        L("Capture devices"), L("Devices"),
+        [L("Device"), L("Serial"), L("Model / location"), L("Channels"), L("Status"), L("Last seen")],
+        Rows.Select(row => new[]
+        {
+            Text(row["name"]), Text(row["serial_number"]), $"{Text(row["model"])} · {Text(row["location"])}",
+            string.Join(", ", row["channels"]?.AsArray().Select(c => c?.ToString()) ?? []),
+            Text(row["status"]), FmtDate(row["last_seen_at"]),
+        }));
+    void ReportModels() => OpenTableReport(
+        L("Model versions"), $"{L("Kind")}: {(modelFilter.Length == 0 ? L("All kinds") : modelFilter)}",
+        [L("Model"), L("Kind"), L("Status"), L("Registered"), L("Activated"), L("Signing key")],
+        FilteredModels().Select(row => new[]
+        {
+            $"{Text(row["name"])} {Text(row["version"])}", Text(row["kind"]), Text(row["status"]),
+            FmtDate(row["created_at"]), FmtDate(row["activated_at"]), Short(row["signing_key_id"]),
+        }));
+    void ReportAudit() => OpenTableReport(
+        L("Tamper-evident audit chain"),
+        auditAction.Length == 0 ? L("Audit") : $"{L("Action filter")}: {auditAction}",
+        [L("Seq"), L("Time"), L("Actor"), L("Action"), L("Resource"), L("Hash")],
+        Rows.Select(row => new[]
+        {
+            Text(row["seq"]), FmtDate(row["occurred_at"]), $"{Text(row["actor"])} ({Text(row["actor_role"])})",
+            Text(row["action"]), $"{Text(row["resource_type"])}:{Short(row["resource_id"])}", Short(row["event_hash"]),
+        }));
+    void ReportCronJobs() => OpenTableReport(
+        L("Background jobs (cron)"), L("Sync"),
+        [L("Job"), L("Every"), L("Status"), L("Last run"), L("Next run"), L("Last result")],
+        cronJobs.Select(job => new[]
+        {
+            Text(job["name"]), $"{Text(job["interval_seconds"])}s", Flag(job["enabled"]) ? "ON" : "OFF",
+            FmtDate(job["last_run_at"]), FmtDate(job["next_run_at"]), Text(job["last_error"]) is { Length: > 0 } err ? err : Text(job["last_result"]),
+        }));
+    void ReportAlertRules() => OpenTableReport(
+        L("Email alerts"), L("Sync"),
+        [L("Rule"), L("Device"), L("Branch"), L("Results"), L("Recipients"), L("Status")],
+        alertRules.Select(rule => new[]
+        {
+            Text(rule["name"]), Text(rule["device_id"]), Text(rule["branch"]),
+            string.Join(", ", rule["results"]?.AsArray().Select(v => v?.ToString()) ?? []),
+            string.Join(", ", rule["emails"]?.AsArray().Select(v => v?.ToString()) ?? []),
+            Flag(rule["enabled"]) ? "ON" : "OFF",
+        }));
+    void ReportDeadLetters() => OpenTableReport(
+        L("Dead-letter queue"), L("Sync"),
+        ["Idempotency key", L("Aggregate"), L("Attempts"), L("Last error"), L("Created")],
+        Rows.Select(row => new[]
+        {
+            Text(row["idempotency_key"]), $"{Text(row["aggregate_type"])}:{Short(row["aggregate_id"])}",
+            Text(row["attempts"]), Text(row["last_error"]), FmtDate(row["created_at"]),
+        }));
     async Task ChooseAuthFiles(InputFileChangeEventArgs e)
     {
         authError = null;

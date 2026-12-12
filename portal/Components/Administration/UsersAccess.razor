@@ -1,5 +1,6 @@
 @using System.Text.Json.Nodes
 @inject ApiSession Api
+@inject IJSRuntime Js
 
 <div class="section-heading admin-heading"><div><h2>People and permissions</h2><p>Provision accounts and keep access aligned with each person's responsibilities.</p></div>
     <button class="primary" @onclick="NewUser" disabled="@busy">+ Add user</button></div>
@@ -8,11 +9,11 @@
 @if (message is not null) { <div class="success" role="status">@message</div> }
 @if (showRoles)
 {
-    <div class="panel table-wrap"><h2>Access matrix</h2><p>These roles are enforced by the server. Account owners cannot grant themselves additional permissions.</p>
+    <div class="panel table-wrap"><h2>Access matrix</h2><div class="report-btn-row"><button class="quiet" @onclick="ReportAccessMatrix">Report</button></div><p>These roles are enforced by the server. Account owners cannot grant themselves additional permissions.</p>
         <table><thead><tr><th>Role</th>@foreach (var capability in Capabilities) { <th>@capability.Label</th> }</tr></thead>
         <tbody>@foreach (var role in roles) { <tr><td><b>@Label(role["name"]!.ToString())</b></td>@foreach (var capability in Capabilities) { <td><span class="@(Has(role, capability.Permission) ? "allowed" : "muted")">@(Has(role, capability.Permission) ? "Allowed" : "—")</span></td> }</tr> }</tbody></table>
     </div>
-    <div class="panel table-wrap"><h2>Role definitions</h2><table><thead><tr><th scope="col">Role</th><th scope="col">Responsibilities</th><th scope="col">Permissions</th></tr></thead><tbody>@foreach (var role in roles) { <tr><th scope="row">@Label(role["name"]!.ToString())</th><td>@role["description"]</td><td><details><summary>View @(role["permissions"]!.AsArray().Count) permissions</summary><div class="permission-list">@foreach (var permission in role["permissions"]!.AsArray()) { <span>@permission</span> }</div></details></td></tr> }</tbody></table></div>
+    <div class="panel table-wrap"><h2>Role definitions</h2><div class="report-btn-row"><button class="quiet" @onclick="ReportRoles">Report</button></div><table><thead><tr><th scope="col">Role</th><th scope="col">Responsibilities</th><th scope="col">Permissions</th></tr></thead><tbody>@foreach (var role in roles) { <tr><th scope="row">@Label(role["name"]!.ToString())</th><td>@role["description"]</td><td><details><summary>View @(role["permissions"]!.AsArray().Count) permissions</summary><div class="permission-list">@foreach (var permission in role["permissions"]!.AsArray()) { <span>@permission</span> }</div></details></td></tr> }</tbody></table></div>
 }
 else
 {
@@ -22,7 +23,7 @@ else
         <div><label for="status-filter">Status</label><select id="status-filter" @bind="statusFilter"><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select></div>
         <button type="submit" disabled="@busy">Apply filters</button>
     </form>
-    <div class="panel table-wrap directory-table"><div class="section-heading"><h2>User directory <span class="count-pill">@total</span></h2><small class="hint">@total matching accounts</small></div>
+    <div class="panel table-wrap directory-table"><div class="section-heading"><h2>User directory <span class="count-pill">@total</span></h2><small class="hint">@total matching accounts</small><button class="quiet" disabled="@(!users.Any())" @onclick="ReportUsers">Report</button></div>
     <table><thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>
     @foreach (var user in users)
     { <tr><td><div class="person"><span class="avatar" aria-hidden="true">@user["username"]!.ToString()[..1].ToUpperInvariant()</span><div><b>@user["username"]</b>@if (user["id"]!.ToString() == Api.Id) { <span class="you">You</span> }<small>@user["email"]</small></div></div></td>
@@ -31,6 +32,30 @@ else
     </tbody></table>
     @if (!users.Any()) { <div class="empty"><h2>@(busy ? "Loading accounts…" : "No matching accounts")</h2><p>Try another name, role or account status.</p></div> }
     <div class="pagination"><small>@(total == 0 ? 0 : offset + 1)–@Math.Min(offset + pageSize, total) of @total</small><div><button disabled="@(busy || offset == 0)" @onclick="Previous">Previous</button><button disabled="@(busy || offset + pageSize >= total)" @onclick="Next">Next</button></div></div>
+    </div>
+}
+
+@if (showTableReportModal && tableReport is not null)
+{
+    <div class="modal-overlay" @onclick="() => showTableReportModal = false">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>Report</strong><span><button class="quiet" @onclick="PrintTableReport">Print report</button> <button class="quiet" @onclick="() => showTableReportModal = false">Close</button></span></div>
+            <div class="report-sheet">
+                <div class="report-header">
+                    <div class="report-brand">BankNoteAI<small>Banknote screening system · Bangladesh</small></div>
+                    <h3 class="report-title">@tableReport["title"]</h3>
+                    <p class="report-meta">@tableReport["context"]</p>
+                    <p class="report-meta">Generated: @tableReport["generated_at"] · Generated by: @(Api.Username ?? "—") · Records: @(tableReport["rows"]?.AsArray().Count ?? 0)</p>
+                </div>
+                <table class="report-table"><thead><tr>@foreach (var header in tableReport["headers"]?.AsArray().OfType<JsonNode>() ?? []) { <th>@header</th> }</tr></thead><tbody>
+                @foreach (var row in tableReport["rows"]?.AsArray().OfType<JsonNode>() ?? [])
+                {
+                    <tr>@foreach (var cell in row?.AsArray().OfType<JsonNode>() ?? []) { <td>@cell</td> }</tr>
+                }
+                </tbody></table>
+                <div class="report-footer"><span>BankNoteAI · Banknote screening system · Bangladesh · Screening only — not a commercial authentication decision. Confidential: internal use.</span><span>Generated @tableReport["generated_at"] · Page <span class="report-page"></span></span></div>
+            </div>
+        </div>
     </div>
 }
 
@@ -81,6 +106,54 @@ else
     bool Has(JsonNode role, string permission) => role["permissions"]!.AsArray().Any(p => p!.ToString() == permission);
     string RoleDescription(string role) => roles.FirstOrDefault(r => r["name"]!.ToString() == role)?["description"]?.ToString() ?? "";
     string Date(JsonNode? value) => DateTimeOffset.TryParse(value?.ToString(), out var date) ? date.ToUniversalTime().ToString("dd MMM yyyy, HH:mm 'UTC'") : "Never";
+    JsonNode? tableReport;
+    bool showTableReportModal;
+    void OpenTableReport(string title, string context, IEnumerable<string> headers, IEnumerable<string[]> rows)
+    {
+        var headerArray = new JsonArray();
+        foreach (var header in headers) headerArray.Add(JsonValue.Create(header));
+        var rowArray = new JsonArray();
+        foreach (var row in rows)
+        {
+            var cells = new JsonArray();
+            foreach (var cell in row) cells.Add(JsonValue.Create(string.IsNullOrWhiteSpace(cell) ? "—" : cell));
+            rowArray.Add(cells);
+        }
+        tableReport = new JsonObject
+        {
+            ["title"] = title,
+            ["context"] = context,
+            ["generated_at"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            ["headers"] = headerArray,
+            ["rows"] = rowArray,
+        };
+        showTableReportModal = true;
+    }
+    async Task PrintTableReport() => await Js.InvokeVoidAsync("print").AsTask();
+    void ReportAccessMatrix() => OpenTableReport(
+        "Access matrix", "Roles & permissions",
+        new[] { "Role" }.Concat(Capabilities.Select(c => c.Label)),
+        roles.Select(role => new[] { Label(role["name"]!.ToString()) }.Concat(Capabilities.Select(c => Has(role, c.Permission) ? "Allowed" : "—")).ToArray()));
+    void ReportRoles() => OpenTableReport(
+        "Role definitions", "Roles & permissions",
+        ["Role", "Responsibilities", "Permissions"],
+        roles.Select(role => new[]
+        {
+            Label(role["name"]!.ToString()),
+            role["description"]?.ToString() ?? "",
+            string.Join(", ", role["permissions"]!.AsArray().Select(p => p!.ToString())),
+        }));
+    void ReportUsers() => OpenTableReport(
+        "User directory", $"Showing {users.Count} of {total} accounts (filters: search=\"{search}\", role=\"{roleFilter}\", status=\"{statusFilter}\")",
+        ["Username", "Email", "Role", "Status", "Last sign-in"],
+        users.Select(user => new[]
+        {
+            user["username"]!.ToString()!,
+            user["email"]?.ToString() ?? "",
+            Label(user["role"]!.ToString()),
+            user["active"]!.GetValue<bool>() ? "Active" : "Inactive",
+            Date(user["last_login_at"]),
+        }));
     string ConfirmationTitle => confirmAction switch { "reset" => $"Reset password for {editUsername}?", "revoke" => $"Sign out {editUsername}?", _ => $"Update access for {editUsername}?" };
     string ConfirmationText => confirmAction switch { "reset" => "All current sessions will end. The account owner must change the temporary password at their next sign-in.", "revoke" => "All access and refresh tokens will be revoked. A fresh sign-in will be required.", _ => "The account details will be updated and audited. Role or status changes sign out all current sessions." };
     protected override async Task OnInitializedAsync() => await Run(async () => { roles = (await Api.Get("api/v1/users/roles")).AsArray().OfType<JsonNode>().ToList(); await LoadUsers(); });
