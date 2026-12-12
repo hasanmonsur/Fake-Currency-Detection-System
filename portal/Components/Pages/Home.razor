@@ -387,7 +387,7 @@ else
             else if (activationChecks.TryGetValue(Text(row["id"]), out var chk)) { <br /><small class="hint">@(Flag(chk["eligible"]) ? L("Ready to activate") : $"{L("Blocked")}: {FailedDetail(chk)}")</small> }</td><td>@FmtDate(row["created_at"])</td><td>@FmtDate(row["activated_at"])</td><td><span class="mono" title="@row["signing_key_id"]">@Short(row["signing_key_id"])</span></td><td>
             @if (row["status"]?.ToString() == "ACTIVE" && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => SuspendModelRow(row)">Suspend</button> }
             @if ((row["status"]?.ToString() is "SUSPENDED" or "SUPERSEDED") && Api.Can("model:write")) { <button disabled="@(busy || pendingActivations.Contains(Text(row["id"])))" title="@BlockedReason(row)" @onclick="() => ProposeActivationRow(row)">@(pendingActivations.Contains(Text(row["id"])) ? L("Pending approval") : L("Propose activation"))</button> }
-            @if (pendingActivations.Contains(Text(row["id"])) && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }
+            @if (pendingActivations.Contains(Text(row["id"])) && pendingActivationMakers.TryGetValue(Text(row["id"]), out var pendingMaker) && pendingMaker != Api.Id && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }
             </td></tr> }
         </tbody></table>@if (!FilteredModels().Any()) { <p class="empty">No model versions match this filter.</p> }</div>
     }
@@ -960,6 +960,7 @@ else
     int pendingApprovals;
     int deadLetterCount;
     HashSet<string> pendingActivations = [];
+    Dictionary<string, string> pendingActivationMakers = [];
     Dictionary<string, JsonNode> activationChecks = [];
     bool ActivationEligible(JsonNode row) => !activationChecks.TryGetValue(Text(row["id"]), out var chk) || Flag(chk["eligible"]);
     string BlockedReason(JsonNode row) => activationChecks.TryGetValue(Text(row["id"]), out var chk) ? FailedDetail(chk) : "unknown";
@@ -998,13 +999,14 @@ else
                 var approvals = await Api.Get("api/v1/approvals/");
                 var list = approvals.AsArray();
                 pendingApprovals = list.Count(a => a?["status"]?.ToString() == "PENDING");
-                pendingActivations = list
+                pendingActivationMakers = list
                     .Where(a => a?["status"]?.ToString() == "PENDING" && a?["kind"]?.ToString() == "model.activate")
-                    .Select(a => a?["resource_id"]?.ToString() ?? "")
-                    .Where(id => id.Length > 0)
-                    .ToHashSet();
+                    .GroupBy(a => a?["resource_id"]?.ToString() ?? "")
+                    .Where(g => g.Key.Length > 0)
+                    .ToDictionary(g => g.Key, g => g.First()?["maker_id"]?.ToString() ?? "");
+                pendingActivations = pendingActivationMakers.Keys.ToHashSet();
             }
-        } catch { pendingApprovals = 0; pendingActivations = []; }
+        } catch { pendingApprovals = 0; pendingActivations = []; pendingActivationMakers = []; }
         try {
             if (Api.Can("sync:run")) {
                 var dead = await Api.Get("api/v1/sync/dead-letter?limit=100");
@@ -1541,9 +1543,14 @@ else
         await Load();
     });
     async Task ActivateModel(JsonNode row) => await Run(async () => {
-        await Api.Post($"api/v1/models/activate/{Text(row["id"])}", new { });
-        notice = $"Model {row["name"]} {row["version"]} activated.";
-        await Load();
+        try
+        {
+            await Api.Post($"api/v1/models/activate/{Text(row["id"])}", new { });
+            notice = $"Model {row["name"]} {row["version"]} activated.";
+            await Load();
+        }
+        catch (ApiException ex) { error = ex.Message; }
+        await ScrollTopNotice();
     });
     async Task SuspendModelRow(JsonNode row) => await Run(async () => {
         var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", $"Suspend {row["name"]} {row["version"]}? It stops serving immediately (fail-closed) and is audited. Reactivation needs checker approval.");
