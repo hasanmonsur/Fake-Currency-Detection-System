@@ -385,7 +385,7 @@ else
             @if (row["status"]?.ToString() == "ACTIVE") { <br /><small class="hint">@L("Serving") @row["kind"]</small> }
             else if (activationChecks.TryGetValue(Text(row["id"]), out var chk)) { <br /><small class="hint">@(Flag(chk["eligible"]) ? L("Ready to activate") : $"{L("Blocked")}: {FailedDetail(chk)}")</small> }</td><td>@FmtDate(row["created_at"])</td><td>@FmtDate(row["activated_at"])</td><td><span class="mono" title="@row["signing_key_id"]">@Short(row["signing_key_id"])</span></td><td>
             @if (row["status"]?.ToString() == "ACTIVE" && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => SuspendModelRow(row)">Suspend</button> }
-            @if ((row["status"]?.ToString() is "SUSPENDED" or "SUPERSEDED") && Api.Can("model:write")) { <button disabled="@(busy || !ActivationEligible(row))" title="@BlockedReason(row)" @onclick="() => ProposeActivationRow(row)">Propose activation</button> }
+            @if ((row["status"]?.ToString() is "SUSPENDED" or "SUPERSEDED") && Api.Can("model:write")) { <button disabled="@busy" title="@BlockedReason(row)" @onclick="() => ProposeActivationRow(row)">Propose activation</button> }
             @if (pendingActivations.Contains(Text(row["id"])) && Api.Can("model:activate")) { <button disabled="@busy" @onclick="() => ActivateModel(row)">Approve &amp; activate</button> }
             </td></tr> }
         </tbody></table>@if (!FilteredModels().Any()) { <p class="empty">No model versions match this filter.</p> }</div>
@@ -1550,6 +1550,11 @@ else
         await Load();
     });
     async Task ProposeActivationRow(JsonNode row) => await Run(async () => {
+        if (!ActivationEligible(row))
+        {
+            error = $"Cannot propose activation: {BlockedReason(row)}";
+            return;
+        }
         await Api.Post($"api/v1/models/{Text(row["id"])}/propose-activation", new { });
         notice = "Activation proposed — a different administrator must approve it (Approvals page or the button here).";
         await Load();
