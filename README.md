@@ -1,69 +1,198 @@
+<div align="center">
+
 # BankNoteAI
 
-Commercial development roadmap: [PLAN.md](PLAN.md), with phases, model candidates and measurable release gates. [COMMERCIAL_BACKLOG.json](COMMERCIAL_BACKLOG.json) tracks implementation separately from data/hardware validation. Phase 1 adds [dataset-governance tooling](DATASET_CONTRACT.md); its checks do not certify rights, labels or authentication performance.
+### Fake Currency Detection System — evidence-based banknote screening for banking counters
 
-## Bangladesh status
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Backend tests](https://img.shields.io/badge/backend%20tests-236%20passing-brightgreen)](#validation)
+[![Agent](https://img.shields.io/badge/scanner%20agent-7--channel-blue)](#scanner-agent)
 
-The initial market is Bangladesh (see PLAN.md). The portal UI supports an English/বাংলা toggle (header) covering navigation, headings, verdicts (বৈধ / অবৈধ · সন্দেহজনক / পর্যালোচনা আবশ্যক / ছবি আবার তুলুন) and decision details. Analyze includes a one-click sample taka fixture. **No operational BDT authentication profile is registered**: taka submissions return UNSUPPORTED by design until PLAN Phase 2 (authorized specimens + signed-off feature specification) and Phase 3 (qualified device) complete. Clearly-labelled **BDT scaffold profiles v0.1.0** (one per BDT denomination — 1, 2, 5, 10, 20, 50, 60 (2012 commemorative), 100, 200, 500, 1000 taka; classifier-gated only, no fabricated geometry) are bundled so taka intake has a BDT identity; until a trained BDT model is approved screening always escalates to REVIEW/RESCAN. Folder auto-ingest OCR-reads each image and routes it automatically to the best enabled profile for its detected currency/denomination (exact > same currency > `BDT:100:2023` fallback). All 10 registered model bundles were verified to load and infer on the bundled taka fixtures (`tools/verify_bangladesh_models.py`, `reports/BD_MODELS_SMOKE.json`) - with synthetic-smoke weights their outputs are near-chance and prove mechanics only, not detection performance.
+An enterprise screening platform that captures a banknote across **seven physical channels**
+(RGB front/back, UV, infrared, transmitted light, magnetic ink, thickness), analyses image and
+sensor data with signed AI models, and returns an **evidence-based verdict** —
+`PASS · REVIEW · SUSPECT · RESCAN · UNSUPPORTED · DEVICE_ERROR` — where missing mandatory
+evidence can never pass a note.
 
-A local development platform for evidence-based banknote screening: FastAPI, OpenCV, SQLAlchemy, encrypted evidence, a deterministic decision engine and an ASP.NET Core Blazor management portal.
+Built for **Bangladeshi Taka** first (English/বাংলা portal, Bangla OCR, Taka denomination and
+counterfeit screening), designed for any currency through data-driven profiles.
 
-**Status:** usable software foundation; not approved for banking production. Sensor drivers, authorized specimen provenance, independently validated classification/anomaly models and institutional security qualification remain release gates. The included RGB reference profiles are experimental. They do not establish full banknote authenticity or current legal-tender status.
+</div>
 
-## Run locally
+---
 
-Requires Python 3.12+ and .NET 10 SDK.
+## Highlights
 
-```powershell
-cd backend
-python -m pip install -e ".[dev]"
-banknoteai
+| Capability | Description |
+|---|---|
+| **Evidence-based decisions** | Deterministic decision engine: every mandatory feature must pass with confidence; missing/inconclusive evidence escalates to `REVIEW`/`RESCAN`, mandatory failure to `SUSPECT`. Fully reproducible from stored evidence. |
+| **7-channel scanner agent** | Edge agent connects directly to the scanner, captures RGB/UV/IR/transmitted images plus magnetic & thickness readings, writes an atomic bundle (`manifest.json` + `measurements.json` + images with SHA-256), then analyses centrally. See [`AGENT_SOLUTION_PLAN.md`](AGENT_SOLUTION_PLAN.md). |
+| **Central integration** | REST capture workflow, live results over **WebSocket** (`/api/v1/agent/ws`), bundle archival over **FTP** (`.part` + atomic rename), durable outbox sync downstream. |
+| **Real BDT AI models** | Denomination classifier (98.8% held-out) and a multi-view genuine/counterfeit authenticity model trained on JaalTaka (0.9905 held-out note accuracy; 1.0000 after leakage de-duplication), plus a PaDiM anomaly screener. |
+| **Signed model registry** | Ed25519-signed bundles, maker–checker activation, expiry/revocation/profile binding, rollback and instant suspend. AI never posts to a core banking system. |
+| **Tamper-evident audit** | Hash-chained audit log, encrypted evidence store, per-device/per-user decision history. |
+| **Operator portal** | ASP.NET Core Blazor (Server) management portal — EN/বাংলা toggle, camera capture, folder auto-ingest, teach-the-model OCR labelling, professional printable reports with header/footer on every table. |
+| **Security built in** | RBAC (5 roles), JWT access/refresh rotation with revocation, login lockout, password policy, device enrolment with per-device keys, fail-closed defaults everywhere. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    DEV[Taka scanner<br/>7 channels] -->|vendor SDK / simulated| AGENT[BankNoteAI Agent<br/>edge PC]
+    AGENT -->|capture bundles on disk| SPOOL[(Local spool<br/>new / done)]
+    AGENT -->|REST capture workflow| CENTRAL[Central BankNoteAI]
+    CENTRAL -->|WebSocket decision.result| AGENT
+    AGENT -->|FTP bundle archive| DROP[Evidence drop]
+    CENTRAL --- PIPE[Vision pipeline<br/>localisation · templates · ORB/SSIM<br/>models · OCR · sensor verifiers]
+    CENTRAL --- ENG[Decision engine<br/>evidence gates]
+    CENTRAL --- DB[(PostgreSQL<br/>decisions · audit · outbox)]
+    CENTRAL --- REG[Signed model registry<br/>maker–checker]
+    PORTAL[Blazor portal<br/>EN / বাংলা] --> CENTRAL
+    CENTRAL -->|outbox sync| CBS[Central platform]
 ```
 
-API: http://127.0.0.1:8000/docs. In another terminal:
+Clean Architecture backend: `domain` (decision engine, enums, profiles) → `application`
+(services, maker–checker, model lifecycle) → `infrastructure` (SQLAlchemy, encrypted storage,
+security) → `api` (FastAPI v1) and `vision` (OpenCV pipelines, ONNX/PatchCore/PaDiM runtimes, OCR).
+
+## AI models (measured, not claimed)
+
+| Model | Task | Data | Held-out result |
+|---|---|---|---|
+| `mobilenet_v3_small-bdt-denomination` | Taka denomination (9 classes) | Bangla-Money-Dataset (CC0) | **329/333 = 98.8%** on the dataset Testing split |
+| `mobilenet_v3_small-bdt-authenticity` | Genuine vs counterfeit (per security-feature view, aggregated over 1–6 views) | JaalTaka (CC BY 4.0) — 802 genuine / 588 counterfeit notes, 500 & 1000 BDT | **0.9905** note accuracy raw (208/210); **1.0000** after excluding 46 flagged train near-duplicates (164/164); unchanged under ±15% exposure shift. External whole-note diagnostic: 0.858 — segment-trained weights must not be reused on whole-note photos |
+| `mobilenet_v3_large-padim-research` | Unseen-abnormality screening | Genuine-only research training | Experimental evidence only; inconclusive by policy until independently validated |
+
+Full measurement detail: [`reports/BDT_AUTHENTICITY_JAALTAKA.json`](reports/BDT_AUTHENTICITY_JAALTAKA.json),
+[`reports/BCCID_EXTERNAL.json`](reports/BCCID_EXTERNAL.json),
+[`reports/BDT_AUTHENTICITY_API_VERIFY.json`](reports/BDT_AUTHENTICITY_API_VERIFY.json),
+[`MODEL_VALIDATION_REPORT.md`](MODEL_VALIDATION_REPORT.md).
+
+> **Honest limits.** Screening only — never a commercial authentication claim. The authenticity
+> model covers **500/1000 BDT only**, counterfeits come from a single source (RAB), and RGB
+> captures cannot replace UV/IR/magnetic sensing. Commercial PASS remains gated behind
+> [`PLAN.md`](PLAN.md) Phase 2 (authorized specimens + signed-off feature spec), Phase 3
+> (qualified device) and Phase 9 (independent verification). Unknown designs always resolve
+> to `UNSUPPORTED`.
+
+## Quick start
+
+**Prerequisites:** Python 3.12+, .NET 10 SDK, PostgreSQL 16 (or SQLite for unit tests).
 
 ```powershell
+# 1) Backend
+cd backend
+python -m pip install -e ".[dev]"
+banknoteai            # API on http://127.0.0.1:8000/docs
+```
+
+Create the first administrator via `POST /api/v1/auth/bootstrap` in the API docs
+(min. 12-char password; set `BNAI_BOOTSTRAP_TOKEN` to restrict setup). A second
+administrator is required for maker–checker operations (Users & access page).
+
+```powershell
+# 2) Portal (separate terminal)
 cd portal
 dotnet run --no-launch-profile --urls http://127.0.0.1:5080
 ```
 
-Portal: http://127.0.0.1:5080. Use `/api/v1/auth/bootstrap` in the API docs to create the first administrator with your own password (minimum 12 characters). Bootstrap is disabled once any user exists. Set `BNAI_BOOTSTRAP_TOKEN` to restrict setup and send it in `X-Bootstrap-Token`. Create a second administrator from Users & access for maker-checker operations. No default account is installed.
+Portal: http://127.0.0.1:5080 — sign in, then try **Analyze → Load sample taka image**,
+or drop images into the auto-ingest watch folder (BDT:100:2023 fallback routing).
 
-The default SQLite database and development keys are for local development. Keep the API bound to localhost unless deploying through a reviewed configuration. `ApiBaseUrl` or the portal environment variable `ApiBaseUrl` selects the API base URL. Tokens are held in a server circuit, refreshed while in use, and disappear on a full page reload.
+**Local PostgreSQL** (recommended): set `BNAI_POSTGRES_PASSWORD` and run
+`python tools/setup_postgres.py --host localhost --port 5432 --user postgres`, or simply
+`powershell -File tools/start-local.ps1` (add `-RestartApi` / `-RestartPortal` as needed).
 
-## Validate
+## Scanner agent (quick demo)
+
+The stdlib-only agent captures all seven channels from a (simulated) scanner, writes the
+bundle, analyses centrally, receives the result over WebSocket and archives over FTP:
 
 ```powershell
-cd backend
-python -m pytest
-python -m ruff check src tests
-python -m ruff format --check src tests migrations
-cd ../portal
-dotnet build
+$env:PYTHONPATH = "agent\src"
+$env:BNAI_AGENT_DEVICE_ID = "<enrolled device id>"      # Devices page, 7 channels
+$env:BNAI_AGENT_DEVICE_KEY = "<one-time device key>"
+$env:BNAI_AGENT_OPERATOR_USER = "admin"
+$env:BNAI_AGENT_OPERATOR_PASSWORD = "<operator password>"
+
+python -m banknote_agent --device simulated `
+  --fixtures-dir backend\tests\fixtures\taka `
+  --data-dir .\data
+# → data/done/<session_id>/{manifest.json, measurements.json, images/*}
+# → decision printed (REST) + pushed over WebSocket; --retry-pending after outages
 ```
 
-See [PLAN.md](PLAN.md), [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [USER_MANUAL.md](USER_MANUAL.md) and [MODEL_VALIDATION_REPORT.md](MODEL_VALIDATION_REPORT.md). Full OpenAPI specification: `backend/openapi.json`.
+Details: [`agent/README.md`](agent/README.md) · Design: [`AGENT_SOLUTION_PLAN.md`](AGENT_SOLUTION_PLAN.md) ·
+Hardware: [`HARDWARE_INTEGRATION.md`](HARDWARE_INTEGRATION.md)
 
-User-supplied taka image regression cases: `python -m pytest tests/test_taka_images.py` from `backend`. All eight images are bundled as test fixtures with checksums; an approved BDT authentication profile is not included.
+## Project structure
 
-## Local PostgreSQL and login
+```
+backend/            FastAPI service (Clean Architecture)
+  src/banknoteai/
+    domain/         decision engine, enums, profiles, audit chain
+    application/    authentication, acquisition, models, registry, sync, learning
+    vision/         localisation/warp, templates, ORB/SSIM, ONNX runtimes, OCR
+    hardware/       CaptureDevice contract (vendor adapters plug in here)
+    api/v1/         auth, captures, decisions, devices, agent WebSocket hub, …
+  tests/            236 backend tests (+2 skipped, env-gated)
+portal/             ASP.NET Core Blazor management portal (EN/বাংলা)
+agent/              Scanner edge agent (stdlib-only Python)
+  src/banknote_agent/  device adapters, bundle writer, central/WS/FTP clients, CLI
+  tests/            agent unit tests
+tools/              trainers (denomination, authenticity), registration, verification
+reports/            measured model reports (JSON)
+```
 
-The current local setup uses the existing PostgreSQL service on `localhost:5432`, database `banknoteai`. Its connection URL is in the ignored `backend/.env`. Portal credentials are in the ignored `.local/login.json`; the account password is stored as an Argon2 hash in PostgreSQL. The previous SQLite file is preserved.
+## Key API surface
 
-Start the API and published portal with `powershell -NoProfile -File tools/start-local.ps1`. After changing database configuration, add `-RestartApi` to reload it. The existing PostgreSQL Windows service must be running.
+| Area | Endpoints |
+|---|---|
+| Auth & users | `/api/v1/auth/*`, `/api/v1/users/` (RBAC, lockout, rotation/revocation) |
+| Screening | `POST /api/v1/decisions/analyze` (single image), `/analyze-multiview` (1–6 security views) |
+| Scanner workflow | `/api/v1/captures/` session → frames per channel → measurements → complete → analyze |
+| Live agent channel | `WS /api/v1/agent/ws` — `decision.result` push to the capturing device |
+| Registry & models | `/api/v1/registry/profiles/*` (maker–checker proposals), `/api/v1/models/` (signed bundles) |
+| Devices | `/api/v1/devices/` enrolment (one-time key), status, last-seen |
+| Learning & OCR | `/api/v1/learning/samples`, `/api/v1/ocr/read` (PP-OCRv5 + English rec; Bengali via EasyOCR) |
+| Sync & audit | `/api/v1/sync/*` outbox flush, `/api/v1/audit/assets` hash-chain verification |
 
-For a fresh installation, install the backend, set `BNAI_POSTGRES_PASSWORD` in your process environment, and run `python tools/setup_postgres.py --host localhost --port 5432 --user postgres`. The command creates a missing database, applies Alembic migrations, seeds profiles and creates the first admin with a generated password. It does not reset existing account passwords. Use a dedicated database role for a deployed environment.
+OpenAPI: `http://127.0.0.1:8000/docs` once running.
 
-To include the PostgreSQL integration test, set `BNAI_TEST_POSTGRES_URL` to a test connection URL and run `python -m pytest` from `backend`. That test uses a uniquely named temporary schema and removes only its own schema afterward; the regular tests remain isolated SQLite tests. The PostgreSQL role must be permitted to create/drop schemas.
+## Validation
 
-## User administration and testing access
+```powershell
+cd backend;  python -m pytest;  python -m ruff check src tests
+cd ../portal; dotnet build -c Release
+python -m pytest agent/tests/test_agent.py -q
+```
 
-Administrators use **Users & access** to search/filter/page the directory, create accounts, change roles/contact details, activate/deactivate accounts, reset passwords and revoke sessions. **Roles & permissions** shows the server's five-role matrix. New accounts require a password change by default. **My account** lets every user change their own password. Role/status/password changes revoke existing access and refresh tokens; administrators cannot demote/deactivate themselves. Account removal uses deactivation so history remains intact.
+## Documentation
 
-Overview, decisions and evidence, profiles, devices, models, audit records, approvals and user administration now use tables.
+- [`PLAN.md`](PLAN.md) — commercial roadmap, phases and release gates
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`SRS.md`](SRS.md) · [`API_SPECIFICATION.md`](API_SPECIFICATION.md)
+- [`AGENT_SOLUTION_PLAN.md`](AGENT_SOLUTION_PLAN.md) — scanner agent design (channels, bundles, WS/FTP)
+- [`HARDWARE_INTEGRATION.md`](HARDWARE_INTEGRATION.md) — device families & qualification checklist
+- [`BANGLADESH_TRAINING_GUIDE.md`](BANGLADESH_TRAINING_GUIDE.md) — capture → label → train → register → operate
+- [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) · [`USER_MANUAL.md`](USER_MANUAL.md) · [`SECURITY_ARCHITECTURE.md`](SECURITY_ARCHITECTURE.md)
+- [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md) · [`DATASET_CONTRACT.md`](DATASET_CONTRACT.md) · [`TEST_PLAN.md`](TEST_PLAN.md)
 
-During local testing, run `python tools/setup_testing_users.py` then `powershell -NoProfile -File tools/start-local.ps1 -RestartPortal`. The login page shows dedicated `test.admin`, `test.supervisor`, `test.auditor`, `test.operator` and `test.service` accounts with one-click sign-in and a Show passwords option. These are separate from your normal administrator account. Credentials live only in ignored `.local/portal-development.json`. The portal must run in Development; Production ignores the testing configuration even if its flag is enabled.
+## Data attribution & licences
 
-End testing with `python tools/setup_testing_users.py --disable`. This hides quick login, deactivates the five test accounts and revokes their sessions. Restart the portal if a previously opened page still shows the panel. Running the setup again reactivates the same accounts without changing normal users.
+- **JaalTaka** — *A benchmark dataset for detecting counterfeit Bangladeshi banknotes*,
+  Data in Brief 2025, Mendeley Data DOI `10.17632/2m7wk5cy4c.2`, **CC BY 4.0**.
+- **Bangladeshi Counterfeit Currency Image Dataset** — Mendeley DOI `10.17632/gzzz5nrvbn.1`, **CC BY 4.0**
+  (external diagnostic only).
+- **Bangla-Money-Dataset** — CC0-1.0 (denomination training).
+- Code and documentation: all rights reserved by the contributors unless a file states otherwise.
+  Never commit secrets, specimen images without rights, or signed-model private keys
+  (`.local/`, `*.pem`, `.env` are git-ignored by design).
 
-Portal rendering/security checks: `dotnet run --project portal.tests/BankNoteAI.Portal.Tests.csproj --configuration Release`. Add `-- --live-config <absolute-path-to-.local/portal-development.json>` to also render the real PostgreSQL-backed administrator directory. Static checks use fixture credentials and make no API calls.
+---
+
+<div align="center">
+<sub>BankNoteAI · Evidence-based banknote screening · Screening only — a qualified device, authorized specimens and independent verification gate any commercial claim.</sub>
+</div>
