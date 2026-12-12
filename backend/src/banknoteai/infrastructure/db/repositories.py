@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from ...domain.audit import GENESIS_HASH, compute_event_hash
 from .models import (
+    AlertRuleRecord,
     ApprovalRequest,
     AuditChainState,
     AuditEvent,
@@ -25,9 +26,11 @@ from .models import (
     DecisionRecord,
     Device,
     EvidenceObject,
+    JobSettingRecord,
     LearningSample,
     ModelVersion,
     OutboxMessage,
+    PasswordResetRecord,
     RefreshToken,
     User,
 )
@@ -46,6 +49,11 @@ class UserRepository:
 
     def by_username(self, username: str) -> User | None:
         return self.session.scalar(select(User).where(User.username == username))
+
+    def by_email(self, email: str) -> User | None:
+        return self.session.scalar(
+            select(User).where(func.lower(User.email) == email.strip().casefold())
+        )
 
     def list(self) -> Sequence[User]:
         return self.session.scalars(select(User).order_by(User.username)).all()
@@ -225,6 +233,13 @@ class DecisionRepository:
                 DecisionRecord.image_sha256 == sha256,
                 DecisionRecord.profile_key == profile_key,
             )
+            .order_by(DecisionRecord.created_at.desc())
+        )
+
+    def any_by_image_sha(self, sha256: str) -> DecisionRecord | None:
+        return self.session.scalar(
+            select(DecisionRecord)
+            .where(DecisionRecord.image_sha256 == sha256)
             .order_by(DecisionRecord.created_at.desc())
         )
 
@@ -576,10 +591,93 @@ class LearningSampleRepository:
             query = query.where(LearningSample.profile_key == profile_key)
         return self.session.scalars(query.limit(limit)).all()
 
+    def delete(self, sample: LearningSample) -> None:
+        self.session.delete(sample)
+        self.session.flush()
+
     def delete_all(self) -> int:
         result = self.session.execute(delete(LearningSample))
         self.session.flush()
         return int(result.rowcount or 0)
+
+
+class JobSettingRepository:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def by_name(self, name: str) -> JobSettingRecord | None:
+        return self.session.scalar(select(JobSettingRecord).where(JobSettingRecord.name == name))
+
+    def all(self) -> Sequence[JobSettingRecord]:
+        return self.session.scalars(select(JobSettingRecord).order_by(JobSettingRecord.name)).all()
+
+    def set_enabled(self, name: str, enabled: bool) -> JobSettingRecord:
+        record = self.by_name(name)
+        if record is None:
+            record = JobSettingRecord(name=name, enabled=enabled)
+            self.session.add(record)
+        else:
+            record.enabled = enabled
+        self.session.flush()
+        return record
+
+
+class AlertRuleRepository:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def add(self, rule: AlertRuleRecord) -> AlertRuleRecord:
+        self.session.add(rule)
+        self.session.flush()
+        return rule
+
+    def get(self, rule_id: str) -> AlertRuleRecord | None:
+        return self.session.get(AlertRuleRecord, rule_id)
+
+    def list(self, *, enabled_only: bool = False) -> Sequence[AlertRuleRecord]:
+        query = select(AlertRuleRecord).order_by(AlertRuleRecord.created_at)
+        if enabled_only:
+            query = query.where(AlertRuleRecord.enabled.is_(True))
+        return self.session.scalars(query).all()
+
+    def delete(self, rule_id: str) -> bool:
+        record = self.get(rule_id)
+        if record is None:
+            return False
+        self.session.delete(record)
+        self.session.flush()
+        return True
+
+
+class PasswordResetRepository:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def add(self, record: PasswordResetRecord) -> PasswordResetRecord:
+        self.session.add(record)
+        self.session.flush()
+        return record
+
+    def by_hash(self, token_hash: str) -> PasswordResetRecord | None:
+        return self.session.scalar(
+            select(PasswordResetRecord).where(PasswordResetRecord.token_hash == token_hash)
+        )
+
+    def invalidate_open(self, user_id: str, *, now: datetime) -> int:
+        result = self.session.execute(
+            update(PasswordResetRecord)
+            .where(
+                PasswordResetRecord.user_id == user_id,
+                PasswordResetRecord.used_at.is_(None),
+            )
+            .values(used_at=now)
+        )
+        self.session.flush()
+        return int(result.rowcount or 0)
+
+    def consume(self, record: PasswordResetRecord, *, now: datetime) -> None:
+        record.used_at = now
+        self.session.flush()
 
 
 __all__ = [

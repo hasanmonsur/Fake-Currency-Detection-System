@@ -7,6 +7,7 @@ from types import TracebackType
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..db.repositories import (
+    AlertRuleRepository,
     ApprovalRepository,
     AuditRepository,
     CurrencyProfileRepository,
@@ -14,9 +15,11 @@ from ..db.repositories import (
     DeviceRepository,
     EvidenceObjectRepository,
     FrameRepository,
+    JobSettingRepository,
     LearningSampleRepository,
     ModelVersionRepository,
     OutboxRepository,
+    PasswordResetRepository,
     RefreshTokenRepository,
     SessionRepository,
     UserRepository,
@@ -40,6 +43,9 @@ class SqlUnitOfWork:
         self.profiles = CurrencyProfileRepository(self.session)
         self.models = ModelVersionRepository(self.session)
         self.outbox = OutboxRepository(self.session)
+        self.job_settings = JobSettingRepository(self.session)
+        self.alert_rules = AlertRuleRepository(self.session)
+        self.password_resets = PasswordResetRepository(self.session)
 
     def commit(self) -> None:
         self.session.commit()

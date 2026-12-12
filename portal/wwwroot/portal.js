@@ -49,6 +49,10 @@ window.bankNoteUi = {
   confirm(message) {
     return confirm(message);
   },
+  scrollToId(id) {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  },
 };
 
 window.bankNoteFiles = {

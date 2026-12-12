@@ -10,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import sessionmaker
 
 from ..application.acquisition import AcquisitionService
+from ..application.alerts import AlertService
 from ..application.approvals import ApprovalService
 from ..application.audit import AuditService
 from ..application.auth import AuthService, DeviceService
@@ -161,6 +162,7 @@ def authentication_service(
         engine=DecisionEngine(),
         max_upload_bytes=settings.max_upload_bytes,
         allowed_image_types=settings.allowed_image_types,
+        alerts=AlertService(uow_factory, settings),
     )
 
 

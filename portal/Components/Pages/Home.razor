@@ -35,6 +35,18 @@
     <label for="username">@L("Username")</label><input id="username" autocomplete="username" @bind="username" required />
     <label for="password">@L("Password")</label><input id="password" type="password" autocomplete="current-password" @bind="password" required />
     <button class="primary" type="submit" disabled="@busy">@(busy ? L("Signing in…") : L("Continue to workspace →"))</button></form>
+    @if (!showForgot) { <button class="quiet" @onclick="() => showForgot = true">@L("Forgot password?")</button> }
+    else {
+    <form class="panel login" @onsubmit="RequestReset" @onsubmit:preventDefault>
+    <h2>@L("Reset your password")</h2><p>@L("Enter your username or account email. If the account exists, a single-use reset token is issued — by email when SMTP is configured, and shown here only in dev/test environments.")</p>
+    <label for="forgot-id">@L("Username or email")</label><input id="forgot-id" @bind="forgotIdentifier" @bind:event="oninput" required />
+    @if (!string.IsNullOrEmpty(devResetToken)) { <p class="hint">Dev reset token: <span class="mono">@devResetToken</span></p> }
+    <button type="submit" disabled="@busy">@L("Send reset token")</button>
+    <label for="reset-token">@L("Reset token")</label><input id="reset-token" class="mono" @bind="resetToken" @bind:event="oninput" />
+    <label for="reset-newpw">@L("New password")</label><input id="reset-newpw" type="password" autocomplete="new-password" @bind="resetNewPassword" @bind:event="oninput" />
+    <button type="button" disabled="@(busy || string.IsNullOrWhiteSpace(resetToken) || resetNewPassword.Length < 12)" @onclick="SubmitReset">@L("Set new password")</button>
+    <button class="quiet" type="button" @onclick="() => showForgot = false">@L("Back to sign in")</button></form>
+    }
     <BankNoteAI.Portal.Components.Administration.TestingLogins OnSignedIn="TestingSignedIn" />
 }
 else
@@ -96,7 +108,7 @@ else
     }
     else if (tab == "Learn")
     {
-        <div class="panel"><h2>@L("Teach the model")</h2><p>Scan or upload a note, read its text with OCR, then teach the system the correct label. Saved samples export into a training dataset — a human always decides the label; OCR only suggests.</p>
+        <div class="panel" id="learn-teach-panel"><h2>@L("Teach the model")</h2><p>Scan or upload a note, read its text with OCR, then teach the system the correct label. Saved samples export into a training dataset — a human always decides the label; OCR only suggests.</p>
         <label for="learn-profile">@L("Currency profile")</label><select id="learn-profile" @bind="teachProfile">@foreach (var p in profiles) { <option value="@p">@p</option> }</select>
         <label for="learn-capture">@L("Note image")</label>
         <div class="dropzone"><InputFile id="learn-capture" OnChange="ChooseLearnFile" accept="image/jpeg,image/png,image/webp,image/tiff" />
@@ -123,7 +135,16 @@ else
             </tbody></table>@if (ocrResult["lines"]?.AsArray().Count == 0) { <p class="empty">No text detected. Try a sharper, well-lit scan.</p> }</div>
         }
         </div>
-        <div class="panel"><h2>@L("Label this sample")</h2>
+        <div class="panel" id="learn-label-panel"><h2>@L("Label this sample")</h2>
+        @if (ocrResult is not null)
+        {
+            <div class="hint" role="status"><strong>@L("OCR details (from the reader above)")</strong> — @ocrResult["engine"]<br /><span class="mono">@ocrResult["text"]</span>
+            @if (ocrResult["detected_denomination"] is not null) { <span> · @L("Detected") @ocrResult["detected_currency"] @ocrResult["detected_denomination"]</span> }
+            @if (ocrResult["serial_candidates"] is JsonArray sc && sc.Count > 0) { <span> · @L("Serial candidates"):</span> @foreach (var cand in sc) { <button class="quiet mono" @onclick="() => SetSerial(cand)">@cand</button> } }
+            @if (ocrResult["denominations"] is JsonArray dn && dn.Count > 0) { <span> · @L("Denomination suggestions"):</span> @foreach (var d in dn) { <button class="quiet mono" @onclick="() => SetDenomination(d)">@Text(d?["raw"]) → @Text(d?["suggested"])</button> } }
+            <br />@L("Review these OCR details, set your judgement below, then save.")</div>
+        }
+        @if (editingSampleId is not null) { <p class="hint">@L("Editing an existing sample — Save changes updates its label/metadata; the image stays the same.")</p> }
         <label for="learn-authenticity">@L("Authenticity (your judgement)")</label>
         <select id="learn-authenticity" @bind="teachAuthenticity"><option value="genuine">@L("Genuine")</option><option value="counterfeit">@L("Counterfeit")</option><option value="unknown">@L("Unknown")</option></select>
         <label for="learn-side">@L("Side")</label><select id="learn-side" @bind="teachSide"><option value="front">@L("Front")</option><option value="back">@L("Back")</option></select>
@@ -131,7 +152,8 @@ else
         <label for="learn-note-id">@L("Physical note ID (blank = new note)")</label><input id="learn-note-id" @bind="teachNoteId" @bind:event="oninput" placeholder="e.g. BD-100-0001" />
         <label for="learn-serial">@L("Serial number")</label><input id="learn-serial" class="mono" @bind="teachSerial" @bind:event="oninput" />
         <label for="learn-note">@L("Teacher note")</label><textarea id="learn-note" @bind="teachNote" @bind:event="oninput" placeholder="How was authenticity judged? (reference, device, expert)"></textarea>
-        <button class="primary" disabled="@(busy || (learnBytes is null && learnFile is null) || teachProfile.Length == 0)" @onclick="SaveLearnSample">@L("Save teaching sample →")</button></div>
+        <button class="primary" disabled="@(busy || ((learnBytes is null && learnFile is null) && editingSampleId is null) || teachProfile.Length == 0)" @onclick="SaveLearnSample">@(editingSampleId is not null ? L("Save changes") : L("Save teaching sample →"))</button>
+        @if (editingSampleId is not null) { <button disabled="@busy" @onclick="CancelEditSample">@L("Cancel edit")</button> }</div>
         <div class="panel"><h2>@L("Collected samples")</h2>
         <div class="filter-row"><div><label>@L("Export")</label><br /><button disabled="@busy" @onclick="ExportLearnDataset">@L("Export training dataset")</button></div>
         <p class="hint">@L("Exports the selected profile's samples with grouped splits + audit report.")</p></div>
@@ -139,13 +161,14 @@ else
         {
             <div class="success" role="status">@exportResult["samples"] @L("samples") → <span class="mono">@exportResult["manifest_path"]</span><br />Integrity: @(exportResult["audit"]?["integrity_ok"]) · Training-ready: @(exportResult["audit"]?["training_metadata_checks_passed"])</div>
         }
-        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Image")</th><th scope="col">@L("Label")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Serial number")</th><th scope="col">@L("OCR text")</th><th scope="col">@L("Created")</th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Image")</th><th scope="col">@L("Label")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Serial number")</th><th scope="col">@L("OCR text")</th><th scope="col">@L("Created")</th><th scope="col">@L("Actions")</th></tr></thead><tbody>
         @foreach (var row in learningSamples)
         {
             <tr><td>@if (learnThumbs.TryGetValue(Text(row["id"]), out var thumb)) { <img class="thumb" src="@thumb" alt="Sample thumbnail" /> }</td>
             <td><span class="badge @BadgeClass(row["authenticity"])" title="@row["authenticity"]">@AuthLabel(row["authenticity"]?.ToString())</span></td>
             <td>@row["profile_key"]</td><td><span class="mono">@(row["serial"]?.ToString() ?? "—")</span></td>
-            <td>@(row["ocr_preview"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td></tr>
+            <td>@(row["ocr_preview"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td>
+            <td>@if (Api.Can("decision:create")) { <button class="quiet" @onclick="() => ViewSample(row)">@L("View")</button> <button class="quiet" @onclick="() => EditSample(row)">@L("Edit")</button> <button class="quiet danger-btn" @onclick="() => DeleteSample(row)">@L("Delete")</button> }</td></tr>
         }
         </tbody></table>@if (!learningSamples.Any()) { <p class="empty">No teaching samples collected yet. Save your first labelled scan above.</p> }</div></div>
     }
@@ -198,9 +221,35 @@ else
         </select></div>
         @if (Api.Can("decision:read:all")) { <div><label>@L("Export")</label><br /><button disabled="@busy" @onclick="ExportDecisions">@L("Download CSV")</button></div> }
         <p class="hint">Raw system codes are shown in each verdict's tooltip and details view.</p></div></div>
+        <div class="panel"><h2>@L("Generate report")</h2><p class="hint">@L("Build a printable summary report for the period/filters above (audited). Use Print report inside the report to print or save as PDF.")</p>
+        <div class="filter-row">
+        <div><label for="report-from">@L("From")</label><input id="report-from" type="datetime-local" @bind="reportFrom" @bind:event="oninput" /></div>
+        <div><label for="report-to">@L("To")</label><input id="report-to" type="datetime-local" @bind="reportTo" @bind:event="oninput" /></div>
+        <div><label>&nbsp;</label><br /><button disabled="@busy" @onclick="GenerateReport">@L("Generate report")</button></div>
+        </div></div>
         <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Profile")</th><th>@L("Verdict")</th><th>@L("Score")</th><th>@L("Created")</th><th>@L("Review")</th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">@L("View")</button></td><td>@row["profile_key"]</td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@Percent(row["evidence_score"])</td><td>@row["created_at"]</td><td>@(row["review_outcome"]?.ToString() ?? "—")</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No decisions recorded for this verdict yet.</p> }</div>
+    }
+    else if (tab == "Daily counts")
+    {
+        <div class="panel"><h2>@L("Daily denomination counts")</h2><p class="hint">@L("Counts every analyzed note for the selected day by denomination (OCR-detected, falling back to the note's profile), with total face value. Unknown denominations count as notes at ৳0.")</p>
+        <div class="filter-row">
+        <div><label for="daily-date">@L("Date")</label><input id="daily-date" type="date" @bind="dailyDate" @bind:event="onchange" /></div>
+        <div><label>&nbsp;</label><br /><button disabled="@busy" @onclick="Refresh">@L("Count notes")</button></div>
+        <div><label>&nbsp;</label><br /><button disabled="@busy" @onclick="PrintReport">@L("Print report")</button></div>
+        </div>
+        @if (dailyCounts is not null)
+        {
+            <p class="hint">@dailyCounts["date"] · @L("Total notes") <strong>@dailyCounts["total_notes"]</strong> · @L("Total value") <strong>৳@dailyCounts["total_value"]</strong></p>
+            <div class="table-wrap"><table><thead><tr><th scope="col">@L("Denomination")</th><th scope="col">@L("Notes")</th><th scope="col">@L("Value")</th></tr></thead><tbody>
+            @foreach (var row in dailyCounts["rows"]?.AsArray().OfType<JsonNode>() ?? [])
+            { <tr><td>@(row["denomination"]?.ToString() ?? L("Unknown"))</td><td>@row["count"]</td><td>৳@row["value"]</td></tr> }
+            </tbody><tfoot><tr><th scope="row">@L("Total")</th><th>@dailyCounts["total_notes"]</th><th>৳@dailyCounts["total_value"]</th></tr></tfoot></table>
+            @if ((dailyCounts["rows"]?.AsArray().Count ?? 0) == 0) { <p class="empty">@L("No notes analyzed on this date yet.")</p> }</div>
+        }
+        else { <p class="empty">@L("Pick a date and count notes.")</p> }
+        </div>
     }
     else if (tab == "Approvals")
     {
@@ -240,6 +289,30 @@ else
             @foreach (var feature in selectedProfileDetail["features"]?.AsArray().OfType<JsonNode>() ?? [])
             { <tr><td>@feature["label"]<br /><small class="mono hint">@feature["id"]</small></td><td><span class="mono">@feature["kind"]</span></td><td><span class="badge @(Flag(feature["mandatory"]) ? "st-inconclusive" : "st-unavailable")">@(Flag(feature["mandatory"]) ? "MANDATORY" : "supporting")</span></td><td>@feature["weight"]</td><td>@feature["channel"]</td></tr> }
             </tbody></table></div></div>
+        }
+        @if (Api.Can("registry:write"))
+        {
+            <div class="panel"><h2>@L("Add a new note profile")</h2><p>@L("Fill in the note details and create a draft profile JSON below, then submit it for checker approval like any other profile change.")</p>
+            <div class="filter-row">
+            <div><label for="np-code">@L("Currency code")</label><input id="np-code" @bind="npCode" @bind:event="oninput" /></div>
+            <div><label for="np-denom">@L("Denomination (taka)")</label><input id="np-denom" type="number" min="1" @bind="npDenomination" @bind:event="oninput" /></div>
+            <div><label for="np-series">@L("Series")</label><input id="np-series" @bind="npSeries" @bind:event="oninput" /></div>
+            <div><label for="np-version">@L("Profile version")</label><input id="np-version" @bind="npVersion" @bind:event="oninput" /></div>
+            </div>
+            <div class="filter-row">
+            <div><label for="np-width">@L("Canonical width (px)")</label><input id="np-width" type="number" @bind="npWidth" @bind:event="oninput" /></div>
+            <div><label for="np-height">@L("Canonical height (px)")</label><input id="np-height" type="number" @bind="npHeight" @bind:event="oninput" /></div>
+            <div><label for="np-pass">@L("PASS threshold")</label><input id="np-pass" type="number" step="0.05" min="0" max="1" @bind="npPassThreshold" @bind:event="oninput" /></div>
+            <div><label for="np-review">@L("REVIEW threshold")</label><input id="np-review" type="number" step="0.05" min="0" max="1" @bind="npReviewThreshold" @bind:event="oninput" /></div>
+            </div>
+            <label>@L("Required channels")</label>
+            <label class="check-label"><input type="checkbox" checked disabled /> RGB_FRONT</label>
+            <label class="check-label"><input type="checkbox" @bind="npUv" /> UV</label>
+            <label class="check-label"><input type="checkbox" @bind="npInfrared" /> INFRARED</label>
+            <label for="np-minconf">@L("Classifier min confidence")</label><input id="np-minconf" type="number" step="0.05" min="0" max="1" @bind="npMinConfidence" @bind:event="oninput" />
+            <label for="np-maxanom">@L("Anomaly max score")</label><input id="np-maxanom" type="number" step="0.05" min="0" max="1" @bind="npMaxAnomaly" @bind:event="oninput" />
+            <label for="np-notes">@L("Notes")</label><textarea id="np-notes" @bind="npNotes" @bind:event="oninput" placeholder="Placeholder scaffold until Phase 2 specification sign-off"></textarea>
+            <button class="primary" disabled="@busy" @onclick="BuildProfileDraft">@L("Create profile draft JSON ↓")</button></div>
         }
         @if (Api.Can("registry:write"))
         {
@@ -323,9 +396,26 @@ else
         <div class="panel"><h2>@L("Central synchronization")</h2><p>Decisions are stored locally first and published through the durable outbox. Flush sends pending messages to the central platform; the receiver deduplicates by idempotency key, so retries are safe.</p>
         <button class="primary" disabled="@busy" @onclick="FlushSync">@L("Flush outbox now →")</button></div>
         <div class="panel"><h2>@L("Background jobs (cron)")</h2><p class="hint">@L("Scheduled auto-read and check jobs running in the backend. Run now triggers an immediate execution.")</p>
-        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Job")</th><th scope="col">@L("Every")</th><th scope="col">@L("Last run")</th><th scope="col">@L("Next run")</th><th scope="col">@L("Last result")</th><th scope="col"></th></tr></thead><tbody>
-        @foreach (var job in cronJobs) { <tr><td><span class="mono">@job["name"]</span></td><td>@job["interval_seconds"]s</td><td>@FmtDate(job["last_run_at"])</td><td>@FmtDate(job["next_run_at"])</td><td><span class="mono">@(job["last_error"]?.ToString() ?? job["last_result"]?.ToString() ?? "—")</span></td><td>@if (Api.Can("sync:run")) { <button disabled="@busy" @onclick="() => RunJobNow(job)">Run now</button> }</td></tr> }
+        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Job")</th><th scope="col">@L("Every")</th><th scope="col">@L("Last run")</th><th scope="col">@L("Next run")</th><th scope="col">@L("Last result")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
+        @foreach (var job in cronJobs) { <tr><td><span class="mono">@job["name"]</span></td><td>@job["interval_seconds"]s</td><td>@(Flag(job["enabled"]) ? "ON" : "OFF")</td><td>@FmtDate(job["last_run_at"])</td><td>@FmtDate(job["next_run_at"])</td><td><span class="mono">@(job["last_error"]?.ToString() ?? job["last_result"]?.ToString() ?? "—")</span></td><td>@if (Api.Can("user:manage")) { <button disabled="@busy" @onclick="() => ToggleJob(job)">@(Flag(job["enabled"]) ? L("Turn off") : L("Turn on"))</button> } @if (Api.Can("sync:run")) { <button disabled="@busy" @onclick="() => RunJobNow(job)">Run now</button> }</td></tr> }
         </tbody></table>@if (!cronJobs.Any()) { <p class="empty">@L("No background jobs are running. Enable auto-ingest or sync in backend settings.")</p> }</div></div>
+        <div class="panel"><h2>@L("Email alerts")</h2>
+        <p class="hint">@(smtpConfigured ? $"SMTP configured ({smtpFrom})." : L("SMTP is not configured on the backend (BNAI_SMTP_HOST) — matching alerts are audit-logged as skipped instead of emailed."))</p>
+        <div class="table-wrap"><table><thead><tr><th scope="col">@L("Rule")</th><th scope="col">@L("Device")</th><th scope="col">@L("Branch")</th><th scope="col">@L("Results")</th><th scope="col">@L("Recipients")</th><th scope="col">@L("Status")</th><th scope="col"></th></tr></thead><tbody>
+        @foreach (var rule in alertRules) { <tr><td>@rule["name"]</td><td>@(rule["device_id"]?.ToString() ?? L("All devices"))</td><td>@(rule["branch"]?.ToString() ?? "—")</td><td>@string.Join(", ", rule["results"]?.AsArray().Select(v => v?.ToString()) ?? [])</td><td>@string.Join(", ", rule["emails"]?.AsArray().Select(v => v?.ToString()) ?? [])</td><td>@(Flag(rule["enabled"]) ? "ON" : "OFF")</td><td>@if (Api.Can("user:manage")) { <button disabled="@busy" @onclick="() => ToggleAlertRule(rule)">@(Flag(rule["enabled"]) ? L("Disable") : L("Enable"))</button> <button class="danger-btn" disabled="@busy" @onclick="() => DeleteAlertRule(rule)">@L("Delete")</button> }</td></tr> }
+        </tbody></table>@if (!alertRules.Any()) { <p class="empty">@L("No email alert rules yet.")</p> }</div>
+        @if (Api.Can("user:manage"))
+        {
+            <h3>@L("New alert rule")</h3>
+            <label for="alert-name">@L("Rule name")</label><input id="alert-name" @bind="alertName" @bind:event="oninput" placeholder="Suspect notes — Motijheel" />
+            <label for="alert-device">@L("Device ID (blank = all devices)")</label><input id="alert-device" class="mono" @bind="alertDeviceId" @bind:event="oninput" placeholder="Optional device UUID (see Devices page)" />
+            <label for="alert-branch">@L("Branch (device location, blank = all)")</label><input id="alert-branch" @bind="alertBranch" @bind:event="oninput" placeholder="Motijheel" />
+            <label>@L("Alert on result")</label>
+            @foreach (var r in AlertResults) { <label class="check-label"><input type="checkbox" @bind="alertResultFlags[r]" /> @r</label> }
+            <label for="alert-emails">@L("Recipient emails (comma-separated)")</label><input id="alert-emails" @bind="alertEmails" @bind:event="oninput" placeholder="ops@example.com, manager@example.com" />
+            <button class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(alertName) || string.IsNullOrWhiteSpace(alertEmails))" @onclick="CreateAlertRule">@L("Create rule")</button>
+        }
+        </div>
         <div class="panel table-wrap"><h2>@L("Dead-letter queue")</h2><p class="hint">Messages that exhausted their retry budget land here. Requeue returns a message to the pending queue with a fresh attempt budget under the same idempotency key.</p>
         <table><thead><tr><th scope="col">Idempotency key</th><th scope="col">@L("Aggregate")</th><th scope="col">@L("Attempts")</th><th scope="col">@L("Last error")</th><th scope="col">@L("Created")</th><th scope="col"></th></tr></thead><tbody>
         @foreach (var row in Rows) { <tr><td><span class="mono" title="@row["idempotency_key"]">@row["idempotency_key"]</span></td><td>@row["aggregate_type"]<br /><span class="mono hint" title="@row["aggregate_id"]">@Short(row["aggregate_id"])</span></td><td>@row["attempts"]</td><td>@(row["last_error"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td><button disabled="@busy" @onclick="() => RequeueDeadLetter(row)">@L("Requeue")</button></td></tr> }
@@ -343,6 +433,45 @@ else
     {
         <BankNoteAI.Portal.Components.Tables.RecordTable Title="@tab" Kind="@tab" Items="Rows" />
     }
+}
+@if (showSampleModal && sampleView is not null)
+{
+    <div class="modal-overlay" @onclick="() => showSampleModal = false">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Sample details")</strong><button class="quiet" @onclick="() => showSampleModal = false">@L("Close")</button></div>
+            @if (!string.IsNullOrEmpty(sampleImageUrl)) { <img class="decision-image" src="@sampleImageUrl" alt="Teaching sample" /> }
+            <div class="panel table-wrap"><table class="detail-table"><tbody>
+                <tr><th scope="row">@L("Label")</th><td><span class="badge @BadgeClass(sampleView["authenticity"])" title="@sampleView["authenticity"]">@AuthLabel(sampleView["authenticity"]?.ToString())</span></td></tr>
+                <tr><th scope="row">@L("Profile")</th><td>@sampleView["profile_key"]</td></tr>
+                <tr><th scope="row">@L("Side")</th><td>@sampleView["side"]</td></tr>
+                <tr><th scope="row">@L("Physical note ID")</th><td><span class="mono">@(sampleView["physical_note_id"]?.ToString() ?? "—")</span></td></tr>
+                <tr><th scope="row">@L("Serial number")</th><td><span class="mono">@(sampleView["serial"]?.ToString() ?? "—")</span></td></tr>
+                <tr><th scope="row">@L("OCR engine")</th><td>@(sampleView["ocr_engine"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">@L("OCR text")</th><td><pre class="ocr-text">@(sampleView["ocr_preview"]?.ToString() ?? "—")</pre></td></tr>
+                <tr><th scope="row">@L("Teacher note")</th><td>@(sampleView["note"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">SHA-256</th><td><span class="mono">@sampleView["sha256"]</span></td></tr>
+                <tr><th scope="row">@L("Created")</th><td>@FmtDate(sampleView["created_at"])</td></tr>
+            </tbody></table></div>
+        </div>
+    </div>
+}
+@if (showReportModal && reportData is not null)
+{
+    <div class="modal-overlay" @onclick="() => showReportModal = false">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Decisions report")</strong><span><button class="quiet" @onclick="PrintReport">@L("Print report")</button> <button class="quiet" @onclick="() => showReportModal = false">@L("Close")</button></span></div>
+            <p class="hint">@L("Generated") @reportData["generated_at"] · @L("Total") <strong>@reportData["total"]</strong> · @L("Filters"): @reportData["filters"]</p>
+            <div class="panel table-wrap"><h2>@L("Summary by result")</h2><table><thead><tr><th scope="col">@L("Result")</th><th scope="col">@L("Decisions")</th></tr></thead><tbody>
+            @foreach (var kv in reportData["counts_by_result"]?.AsObject() ?? new JsonObject()) { <tr><td>@kv.Key</td><td>@kv.Value</td></tr> }
+            </tbody></table></div>
+            <div class="panel table-wrap"><h2>@L("Summary by profile")</h2><table><thead><tr><th scope="col">@L("Profile")</th><th scope="col">@L("Decisions")</th></tr></thead><tbody>
+            @foreach (var kv in reportData["counts_by_profile"]?.AsObject() ?? new JsonObject()) { <tr><td>@kv.Key</td><td>@kv.Value</td></tr> }
+            </tbody></table></div>
+            <div class="panel table-wrap"><h2>@L("Decisions")</h2><table><thead><tr><th scope="col">@L("Decision")</th><th scope="col">@L("Profile")</th><th scope="col">@L("Verdict")</th><th scope="col">@L("Score")</th><th scope="col">@L("Created")</th></tr></thead><tbody>
+            @foreach (var item in reportData["items"]?.AsArray().OfType<JsonNode>() ?? []) { <tr><td><span class="mono">@Short(item["id"])</span></td><td>@item["profile_key"]</td><td><span class="badge @BadgeClass(item["result"])" title="System result: @item["result"]">@VerdictLabel(item["result"]?.ToString())</span></td><td>@Percent(item["evidence_score"])</td><td>@item["created_at"]</td></tr> }
+            </tbody></table></div>
+        </div>
+    </div>
 }
 @if (showDecisionModal && selected is not null)
 {
@@ -437,6 +566,22 @@ else
         ["Decision replay"] = "সিদ্ধান্ত পুনঃহিসাব",
         ["Maker-checker queue"] = "মেকার-চেকার সারি",
         ["Status"] = "স্ট্যাটাস",
+        ["Turn off"] = "বন্ধ করুন",
+        ["Turn on"] = "চালু করুন",
+        ["Email alerts"] = "ইমেইল অ্যালার্ট",
+        ["Forgot password?"] = "পাসওয়ার্ড ভুলে গেছেন?",
+        ["Reset your password"] = "আপনার পাসওয়ার্ড রিসেট করুন",
+        ["Send reset token"] = "রিসেট টোকেন পাঠান",
+        ["Set new password"] = "নতুন পাসওয়ার্ড সেট করুন",
+        ["Back to sign in"] = "সাইন ইন-এ ফিরুন",
+        ["Username or email"] = "ব্যবহারকারীর নাম বা ইমেইল",
+        ["Reset token"] = "রিসেট টোকেন",
+        ["New password"] = "নতুন পাসওয়ার্ড",
+        ["Add a new note profile"] = "নতুন নোট প্রোফাইল যোগ করুন",
+        ["Create profile draft JSON ↓"] = "প্রোফাইল খসড়া JSON তৈরি করুন ↓",
+        ["Generate report"] = "রিপোর্ট তৈরি করুন",
+        ["Decisions report"] = "সিদ্ধান্ত রিপোর্ট",
+        ["Print report"] = "রিপোর্ট ছাপুন",
         ["Decision comment"] = "সিদ্ধান্ত মন্তব্য",
         ["Change"] = "পরিবর্তন",
         ["Resource"] = "রিসোর্স",
@@ -444,6 +589,13 @@ else
         ["Checker"] = "চেকার",
         ["Comment"] = "মন্তব্য",
         ["Actions"] = "কার্যক্রম",
+        ["Sample details"] = "নমুনা বিবরণ",
+        ["Save changes"] = "পরিবর্তন সংরক্ষণ করুন",
+        ["Cancel edit"] = "সম্পাদনা বাতিল করুন",
+        ["OCR details (from the reader above)"] = "OCR বিবরণ (উপরের রিডার থেকে)",
+        ["Detected"] = "শনাক্ত",
+        ["Daily counts"] = "দৈনিক গণনা",
+        ["Daily denomination counts"] = "দৈনিক মূল্যমান গণনা",
         ["Currency profiles"] = "মুদ্রা প্রোফাইলসমূহ",
         ["Currency"] = "মুদ্রা",
         ["Key"] = "কী",
@@ -579,8 +731,45 @@ else
     List<JsonNode> learningSamples = [];
     List<JsonNode> cronJobs = [];
     Dictionary<string, string> learnThumbs = [];
+    string? editingSampleId;
+    JsonNode? sampleView;
+    string? sampleImageUrl;
+    bool showSampleModal;
     string profileJson = "";
     string? profileJsonError;
+    bool showForgot;
+    string forgotIdentifier = "";
+    string resetToken = "";
+    string resetNewPassword = "";
+    string devResetToken = "";
+    List<JsonNode> alertRules = [];
+    bool smtpConfigured;
+    string smtpFrom = "";
+    string alertName = "";
+    string alertDeviceId = "";
+    string alertBranch = "";
+    string alertEmails = "";
+    static readonly string[] AlertResults = ["PASS", "REVIEW", "SUSPECT", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR"];
+    Dictionary<string, bool> alertResultFlags = new() { ["PASS"] = false, ["REVIEW"] = false, ["SUSPECT"] = false, ["RESCAN"] = false, ["UNSUPPORTED"] = false, ["DEVICE_ERROR"] = false };
+    string npCode = "BDT";
+    int npDenomination = 100;
+    string npSeries = "2023";
+    string npVersion = "0.1.0";
+    int npWidth = 1167;
+    int npHeight = 519;
+    double npPassThreshold = 0.8;
+    double npReviewThreshold = 0.55;
+    bool npUv;
+    bool npInfrared;
+    double npMinConfidence = 0.6;
+    double npMaxAnomaly = 0.6;
+    string npNotes = "";
+    DateTime? reportFrom;
+    DateTime? reportTo;
+    JsonNode? reportData;
+    bool showReportModal;
+    DateTime dailyDate = DateTime.Today;
+    JsonNode? dailyCounts;
     string devName = "", devSerial = "", devModel = "generic", devLocation = "";
     string[] DeviceChannelOptions = ["RGB_FRONT", "RGB_BACK", "UV", "INFRARED", "TRANSMITTED", "MAGNETIC", "THICKNESS"];
     Dictionary<string, bool> devChannelState = new()
@@ -608,6 +797,7 @@ else
             new("Auto Analysis", "decision:read", Svg("<path d=\"M3 12h4l3 8 4-16 3 8h4\"/>")),
             new("Learn", "decision:create", Svg("<path d=\"M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z\"/><path d=\"M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z\"/>")),
             new("Decisions", "decision:read", Svg("<path d=\"M10 6h11M10 12h11M10 18h11\"/><path d=\"m3.5 6 1.2 1.2L7 4.9M3.5 12l1.2 1.2L7 10.9M3.5 18l1.2 1.2L7 16.9\"/>")),
+            new("Daily counts", "decision:read", Svg("<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><path d=\"M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01\"/>")),
         ]),
         new("GOVERNANCE", [
             new("Approvals", "approval:read", Svg("<path d=\"M12 3l7 3v5c0 4.6-3 8.6-7 10-4-1.4-7-5.4-7-10V6z\"/><path d=\"m9 12 2 2 4-4\"/>")),
@@ -685,6 +875,8 @@ else
                 profiles = profileSummaries.Select(p => p["key"]!.ToString()).ToList();
             } catch { }
             data = await Api.Get("api/v1/decisions/" + DecisionsQuery());
+        } else if (tab == "Daily counts") {
+            await LoadDailyCounts();
         } else if (tab == "Approvals") {
             data = await Api.Get("api/v1/approvals/");
         } else if (tab == "Profiles") {
@@ -698,6 +890,7 @@ else
         } else if (tab == "Sync") {
             data = await Api.Get("api/v1/sync/dead-letter?limit=100");
             try { cronJobs = (await Api.Get("api/v1/system/jobs")).AsArray().OfType<JsonNode>().ToList(); } catch { cronJobs = []; }
+            try { var al = await Api.Get("api/v1/system/alerts"); smtpConfigured = Flag(al["smtp_configured"]); smtpFrom = al["smtp_from"]?.ToString() ?? ""; alertRules = al["rules"] is JsonArray arr ? arr.OfType<JsonNode>().ToList() : []; } catch { alertRules = []; smtpConfigured = false; smtpFrom = ""; }
         } else if (tab == "Overview") {
             data = await Api.Get("api/v1/decisions/dashboard");
             try { var recent = await Api.Get("api/v1/decisions/?limit=5"); recentDecisions = recent["items"] is JsonArray items ? items.OfType<JsonNode>().ToList() : []; } catch { recentDecisions = []; }
@@ -720,7 +913,16 @@ else
         notice = "Decision export downloaded (audited).";
     });
     void SetSerial(JsonNode? candidate) => teachSerial = candidate?.ToString() ?? "";
-    void SetDenomination(JsonNode? suggestion) => teachDenomination = suggestion?["suggested"]?.ToString() ?? "";
+    void SetDenomination(JsonNode? suggestion)
+    {
+        if (int.TryParse(suggestion?["suggested"]?.ToString(), out var denom)) ApplyDenomination(denom);
+    }
+    void ApplyDenomination(int denom)
+    {
+        teachDenomination = denom.ToString();
+        var match = profiles.FirstOrDefault(p => p.Split(':') is { Length: 3 } parts && int.TryParse(parts[1], out var d) && d == denom);
+        if (match is not null) teachProfile = match;
+    }
     string AgreementSuffix(JsonNode? line)
     {
         var agreement = line?["agreement"]?.GetValue<int>() ?? 1;
@@ -847,12 +1049,28 @@ else
         ocrResult = result;
         if (teachSerial.Length == 0 && result["serial_candidates"] is JsonArray candidates && candidates.Count > 0)
             teachSerial = candidates[0]?.ToString() ?? "";
+        if (teachDenomination.Length == 0 && int.TryParse(result["detected_denomination"]?.ToString(), out var detectedDenom))
+            ApplyDenomination(detectedDenom);
+        if (teachDenomination.Length == 0 && result["denominations"] is JsonArray denoms && denoms.Count > 0)
+        {
+            var exact = denoms.OfType<JsonNode>().FirstOrDefault(d => Flag(d["exact"])) ?? denoms.FirstOrDefault();
+            SetDenomination(exact);
+        }
+        await Js.InvokeVoidAsync("bankNoteUi.scrollToId", "learn-label-panel");
     });
     async Task SaveLearnSample() => await Run(async () => {
-        if (learnBytes is null && learnFile is null) return;
+        if (editingSampleId is null && learnBytes is null && learnFile is null) return;
         var noteToSave = teachDenomination.Trim().Length > 0
             ? $"Denomination {teachDenomination.Trim()}. {teachNote}".Trim()
             : teachNote;
+        if (editingSampleId is not null)
+        {
+            await Api.Patch($"api/v1/learning/samples/{editingSampleId}", new { profile_key = teachProfile, authenticity = teachAuthenticity, side = teachSide, physical_note_id = teachNoteId, serial = teachSerial, note = noteToSave });
+            notice = "Teaching sample updated.";
+            editingSampleId = null; teachNote = ""; teachDenomination = "";
+            await LoadLearnSamples();
+            return;
+        }
         JsonNode saved;
         if (learnBytes is not null)
         {
@@ -871,6 +1089,63 @@ else
     async Task ExportLearnDataset() => await Run(async () => {
         exportResult = await Api.Post("api/v1/learning/export", new { profile_key = teachProfile });
         notice = "Dataset exported. See the audit summary below before training.";
+    });
+    async Task ViewSample(JsonNode row) => await Run(async () => {
+        var id = Text(row["id"]);
+        try { sampleView = await Api.Get($"api/v1/learning/samples/{id}"); } catch { sampleView = row; }
+        if (learnThumbs.TryGetValue(id, out var thumb)) sampleImageUrl = thumb;
+        else
+        {
+            try
+            {
+                var bytes = await Api.GetBytes($"api/v1/learning/{id}/image");
+                sampleImageUrl = $"data:{Text(sampleView["content_type"])};base64,{Convert.ToBase64String(bytes)}";
+            }
+            catch { sampleImageUrl = null; }
+        }
+        showSampleModal = true;
+    });
+    async Task EditSample(JsonNode row) => await Run(async () => {
+        var id = Text(row["id"]);
+        JsonNode detail;
+        try { detail = await Api.Get($"api/v1/learning/samples/{id}"); } catch { detail = row; }
+        editingSampleId = id;
+        teachProfile = Text(detail["profile_key"]);
+        teachAuthenticity = Text(detail["authenticity"]);
+        teachSide = string.IsNullOrEmpty(Text(detail["side"])) ? "front" : Text(detail["side"]);
+        teachNoteId = Text(detail["physical_note_id"]);
+        teachSerial = Text(detail["serial"]);
+        var noteText = Text(detail["note"]);
+        teachDenomination = "";
+        var m = System.Text.RegularExpressions.Regex.Match(noteText, "^Denomination\\s+(\\d+)\\.\\s?");
+        if (m.Success) { teachDenomination = m.Groups[1].Value; noteText = noteText[m.Length..]; }
+        teachNote = noteText;
+        if (learnThumbs.TryGetValue(id, out var thumb)) learnPreviewUrl = thumb;
+        else
+        {
+            try
+            {
+                var bytes = await Api.GetBytes($"api/v1/learning/{id}/image");
+                learnPreviewUrl = $"data:{Text(detail["content_type"])};base64,{Convert.ToBase64String(bytes)}";
+            }
+            catch { }
+        }
+        notice = "Editing sample — update the label fields, then Save changes.";
+        await Js.InvokeVoidAsync("bankNoteUi.scrollToId", "learn-teach-panel");
+    });
+    void CancelEditSample()
+    {
+        editingSampleId = null; teachNoteId = ""; teachSerial = ""; teachNote = ""; teachDenomination = "";
+        teachAuthenticity = "unknown"; teachSide = "front";
+    }
+    async Task DeleteSample(JsonNode row) => await Run(async () => {
+        var id = Text(row["id"]);
+        var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", $"Delete teaching sample {id} ({row["authenticity"]}, {row["profile_key"]})? Its image will be purged if unreferenced. This cannot be undone.");
+        if (!confirmed) return;
+        await Api.Delete($"api/v1/learning/samples/{id}");
+        if (editingSampleId == id) CancelEditSample();
+        notice = "Teaching sample deleted.";
+        await LoadLearnSamples();
     });
     async Task ToggleCamera()
     {
@@ -1123,6 +1398,103 @@ else
         notice = $"Job {job["name"]} executed.";
         await Load();
     });
+    async Task ToggleJob(JsonNode job) => await Run(async () => {
+        var name = Text(job["name"]);
+        var next = !Flag(job["enabled"]);
+        await Api.Patch($"api/v1/system/jobs/{Uri.EscapeDataString(name)}/enabled", new { enabled = next });
+        notice = $"Job {name} {(next ? "turned on" : "turned off")} (persisted).";
+        await Load();
+    });
+    async Task CreateAlertRule() => await Run(async () => {
+        await Api.Post("api/v1/system/alerts", new {
+            name = alertName,
+            device_id = string.IsNullOrWhiteSpace(alertDeviceId) ? null : alertDeviceId.Trim(),
+            branch = string.IsNullOrWhiteSpace(alertBranch) ? null : alertBranch.Trim(),
+            results = alertResultFlags.Where(kv => kv.Value).Select(kv => kv.Key).ToArray(),
+            emails = alertEmails.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        });
+        notice = $"Alert rule '{alertName}' created.";
+        alertName = ""; alertDeviceId = ""; alertBranch = ""; alertEmails = "";
+        await Load();
+    });
+    async Task ToggleAlertRule(JsonNode rule) => await Run(async () => {
+        await Api.Patch($"api/v1/system/alerts/{rule["id"]}/enabled", new { enabled = !Flag(rule["enabled"]) });
+        await Load();
+    });
+    async Task DeleteAlertRule(JsonNode rule) => await Run(async () => {
+        var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", $"Delete alert rule '{rule["name"]}'?");
+        if (!confirmed) return;
+        await Api.Delete($"api/v1/system/alerts/{rule["id"]}");
+        notice = "Alert rule deleted.";
+        await Load();
+    });
+    async Task RequestReset() => await Run(async () => {
+        var result = await Api.Post("api/v1/auth/forgot-password", new { identifier = forgotIdentifier });
+        devResetToken = result["dev_reset_token"]?.ToString() ?? "";
+        if (!string.IsNullOrEmpty(devResetToken) && string.IsNullOrWhiteSpace(resetToken)) resetToken = devResetToken;
+        notice = result["message"]?.ToString() ?? "Reset token requested.";
+    });
+    async Task SubmitReset() => await Run(async () => {
+        var result = await Api.Post("api/v1/auth/reset-password", new { token = resetToken.Trim(), new_password = resetNewPassword });
+        notice = result["message"]?.ToString() ?? "Password updated.";
+        showForgot = false; resetToken = ""; resetNewPassword = ""; devResetToken = ""; forgotIdentifier = "";
+    });
+    async Task GenerateReport() => await Run(async () => {
+        var parts = new List<string>();
+        if (reportFrom is not null) parts.Add($"from={Uri.EscapeDataString(reportFrom.Value.ToString("yyyy-MM-ddTHH:mm:ss"))}");
+        if (reportTo is not null) parts.Add($"to={Uri.EscapeDataString(reportTo.Value.ToString("yyyy-MM-ddTHH:mm:ss"))}");
+        if (decisionFilter.Length > 0) parts.Add($"result={Uri.EscapeDataString(decisionFilter)}");
+        if (decisionProfileFilter.Length > 0) parts.Add($"profile_key={Uri.EscapeDataString(decisionProfileFilter)}");
+        reportData = await Api.Get("api/v1/decisions/reports/decisions" + (parts.Count == 0 ? "" : "?" + string.Join("&", parts)));
+        showReportModal = true;
+        notice = "Report generated (audited).";
+    });
+    async Task PrintReport() => await Js.InvokeVoidAsync("print").AsTask();
+    async Task LoadDailyCounts()
+    {
+        dailyCounts = await Api.Get($"api/v1/decisions/reports/denomination-counts?date={dailyDate:yyyy-MM-dd}");
+    }
+    void BuildProfileDraft()
+    {
+        profileJsonError = null;
+        if (npDenomination <= 0 || string.IsNullOrWhiteSpace(npCode) || string.IsNullOrWhiteSpace(npSeries))
+        { profileJsonError = "Currency code, denomination and series are required."; return; }
+        if (npReviewThreshold < 0 || npPassThreshold < npReviewThreshold || npPassThreshold > 1)
+        { profileJsonError = "Thresholds must satisfy 0 ≤ REVIEW ≤ PASS ≤ 1."; return; }
+        var code = npCode.Trim().ToUpperInvariant();
+        var series = npSeries.Trim();
+        var version = string.IsNullOrWhiteSpace(npVersion) ? "0.1.0" : npVersion.Trim();
+        var channels = new JsonArray { "RGB_FRONT" };
+        if (npUv) channels.Add("UV");
+        if (npInfrared) channels.Add("INFRARED");
+        var profile = new JsonObject
+        {
+            ["schema_version"] = 1,
+            ["code"] = code,
+            ["denomination"] = npDenomination,
+            ["series"] = series,
+            ["profile_version"] = version,
+            ["template_bundle"] = $"{code.ToLowerInvariant()}_{npDenomination}_{series.ToLowerInvariant()}",
+            ["canonical_size"] = new JsonArray(JsonValue.Create(npWidth), JsonValue.Create(npHeight)),
+            ["required_channels"] = channels,
+            ["enabled"] = true,
+            ["notes"] = npNotes,
+            ["policy"] = new JsonObject
+            {
+                ["policy_version"] = $"{code.ToLowerInvariant()}-{npDenomination}-{series.ToLowerInvariant()}/{version}",
+                ["pass_threshold"] = npPassThreshold,
+                ["review_threshold"] = npReviewThreshold,
+                ["missing_evidence_outcome"] = "REVIEW",
+            },
+            ["features"] = new JsonArray
+            {
+                new JsonObject { ["id"] = "classifier.denomination", ["label"] = "Denomination / series classifier", ["kind"] = "CLASSIFIER", ["mandatory"] = true, ["weight"] = 1.0, ["params"] = new JsonObject { ["min_confidence"] = npMinConfidence } },
+                new JsonObject { ["id"] = "anomaly.unseen", ["label"] = "Unseen-abnormality anomaly score", ["kind"] = "ANOMALY", ["mandatory"] = false, ["weight"] = 1.0, ["params"] = new JsonObject { ["max_anomaly_score"] = npMaxAnomaly } },
+            },
+        };
+        profileJson = profile.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        notice = $"Draft profile {code}:{npDenomination}:{series} created below — review it, then Submit for approval.";
+    }
     async Task ResetAnalysis() => await Run(async () => {
         var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", L("Clear ALL analysis decisions and teaching samples, then re-analyze the watch folder? This cannot be undone. Audit history is kept."));
         if (!confirmed) return;

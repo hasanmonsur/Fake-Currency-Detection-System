@@ -16,6 +16,7 @@ The loop is deliberately human-in-the-loop:
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,8 +30,11 @@ from ..infrastructure.db.models import LearningSample
 from ..ml.dataset import DatasetManifest, audit_dataset, grouped_split
 from ..vision.ocr import run_ocr
 from .ports import EvidenceStorePort, UnitOfWork
+from .profile_routing import detect_currency_hints
 
 UowFactory = Callable[[], UnitOfWork]
+
+logger = logging.getLogger(__name__)
 
 AUTHENTICITIES = {"genuine", "counterfeit", "unknown"}
 SIDES = {"front", "back"}
@@ -76,8 +80,20 @@ class LearningService:
         if self.enable_ocr:
             result = run_ocr(image)
             if result is not None:
-                return result
-        return {"text": "", "lines": [], "engine": "unavailable", "serial_candidates": []}
+                hints = detect_currency_hints(result)
+                return {
+                    **result,
+                    "detected_currency": hints.currency,
+                    "detected_denomination": hints.denomination,
+                }
+        return {
+            "text": "",
+            "lines": [],
+            "engine": "unavailable",
+            "serial_candidates": [],
+            "detected_currency": None,
+            "detected_denomination": None,
+        }
 
     # ------------------------------------------------------------------
     def create_sample(
@@ -175,6 +191,95 @@ class LearningService:
                 raise PolicyViolation("learning sample not found")
             data = self.evidence_store.get(sample.storage_key, expected_sha256=sample.sha256)
             return sample, data
+
+    def get_sample(self, sample_id: str) -> LearningSample:
+        with self.uow_factory() as uow:
+            sample = uow.learning.get(sample_id)
+            if sample is None:
+                raise PolicyViolation("learning sample not found")
+            return sample
+
+    def update_sample(
+        self,
+        *,
+        actor: Any,
+        sample_id: str,
+        profile_key: str,
+        authenticity: str,
+        side: str = "front",
+        physical_note_id: str = "",
+        serial: str = "",
+        note: str = "",
+    ) -> LearningSample:
+        """Correct a teaching sample's label/metadata (image unchanged, audited)."""
+        profile_key = profile_key.strip()
+        if not profile_key or len(profile_key) > 64:
+            raise PolicyViolation("profile_key is required (max 64 characters)")
+        if authenticity not in AUTHENTICITIES:
+            raise PolicyViolation(f"authenticity must be one of {sorted(AUTHENTICITIES)}")
+        if side not in SIDES:
+            raise PolicyViolation("side must be 'front' or 'back'")
+        with self.uow_factory() as uow:
+            sample = uow.learning.get(sample_id)
+            if sample is None:
+                raise PolicyViolation("learning sample not found")
+            sample.profile_key = profile_key
+            sample.authenticity = authenticity
+            sample.side = side
+            if physical_note_id.strip():
+                sample.physical_note_id = physical_note_id.strip()[:128]
+            sample.serial = serial.strip()[:64] or None
+            sample.note = note.strip()[:2000] or None
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="learning.sample_updated",
+                resource_type="learning_sample",
+                resource_id=sample.id,
+                payload={
+                    "profile_key": profile_key,
+                    "authenticity": authenticity,
+                    "side": side,
+                    "physical_note_id": sample.physical_note_id,
+                },
+            )
+            uow.commit()
+            return sample
+
+    def delete_sample(self, *, actor: Any, sample_id: str) -> None:
+        """Delete a teaching sample; purge its image blob when unreferenced."""
+        with self.uow_factory() as uow:
+            sample = uow.learning.get(sample_id)
+            if sample is None:
+                raise PolicyViolation("learning sample not found")
+            sha256 = sample.sha256
+            storage_key = sample.storage_key
+            payload = {
+                "profile_key": sample.profile_key,
+                "authenticity": sample.authenticity,
+                "image_sha256": sha256,
+            }
+            uow.learning.delete(sample)
+            still_referenced = (
+                uow.learning.by_sha(sha256) is not None
+                or uow.decisions.any_by_image_sha(sha256) is not None
+            )
+            if not still_referenced:
+                uow.evidence_objects.delete_by_shas([sha256])
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="learning.sample_deleted",
+                resource_type="learning_sample",
+                resource_id=sample_id,
+                payload=payload,
+            )
+            uow.commit()
+        if not still_referenced:
+            try:
+                self.evidence_store.delete(storage_key)
+            except Exception:  # noqa: BLE001 - row is gone; blob purge is best-effort
+                logger.exception("failed to purge deleted sample blob %s", storage_key)
 
     # ------------------------------------------------------------------
     def export_dataset(self, *, actor: Any, profile_key: str) -> dict[str, Any]:

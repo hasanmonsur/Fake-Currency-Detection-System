@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -17,7 +18,9 @@ from .schemas import (
     DashboardResponse,
     DecisionListResponse,
     DecisionReplayResponse,
+    DecisionReportResponse,
     DecisionResponse,
+    DenominationCountsResponse,
     ReviewDecisionRequest,
 )
 
@@ -160,6 +163,55 @@ def export_decisions(
         content=buffer.getvalue(),
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="decisions.csv"'},
+    )
+
+
+@router.get(
+    "/reports/denomination-counts",
+    response_model=DenominationCountsResponse,
+    summary="Daily currency denomination counts + face value (audited)",
+)
+def denomination_counts(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:read"))],
+    day: date | None = Query(default=None, alias="date"),
+) -> DenominationCountsResponse:
+    result = auth.daily_denomination_counts(actor=actor, day=day or datetime.now(UTC).date())
+    return DenominationCountsResponse(**result)
+
+
+@router.get(
+    "/reports/decisions",
+    response_model=DecisionReportResponse,
+    summary="Generate a printable decisions report (audited)",
+)
+def decision_report(
+    auth: Annotated[AuthenticationService, Depends(authentication_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:read"))],
+    from_at: datetime | None = Query(default=None, alias="from"),
+    to_at: datetime | None = Query(default=None, alias="to"),
+    result: str | None = None,
+    profile_key: str | None = None,
+    device_id: str | None = None,
+    limit: int = Query(default=1000, le=5000),
+) -> DecisionReportResponse:
+    report = auth.build_decision_report(
+        actor=actor,
+        from_at=from_at,
+        to_at=to_at,
+        result=result,
+        profile_key=profile_key,
+        device_id=device_id,
+        limit=limit,
+    )
+    return DecisionReportResponse(
+        generated_at=report["generated_at"],
+        filters=report["filters"],
+        total=report["total"],
+        counts_by_result=report["counts_by_result"],
+        counts_by_profile=report["counts_by_profile"],
+        counts_by_device=report["counts_by_device"],
+        items=[_to_response(record, actor) for record in report["records"]],
     )
 
 

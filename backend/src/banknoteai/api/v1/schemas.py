@@ -85,6 +85,29 @@ class DecisionListResponse(BaseModel):
     offset: int
 
 
+class DecisionReportResponse(BaseModel):
+    generated_at: datetime
+    filters: dict[str, Any]
+    total: int
+    counts_by_result: dict[str, int]
+    counts_by_profile: dict[str, int]
+    counts_by_device: dict[str, int]
+    items: list[DecisionResponse]
+
+
+class DenominationCountRow(BaseModel):
+    denomination: int | None
+    count: int
+    value: int
+
+
+class DenominationCountsResponse(BaseModel):
+    date: str
+    total_notes: int
+    total_value: int
+    rows: list[DenominationCountRow]
+
+
 class ReviewDecisionRequest(BaseModel):
     outcome: str
     comment: str = Field(min_length=5)

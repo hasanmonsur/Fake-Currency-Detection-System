@@ -61,6 +61,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     cron_jobs: list = []
     uow_factory = lambda: SqlUnitOfWork(app.state.session_factory)  # noqa: E731
     if settings.auto_ingest_enabled and settings.watch_dir:
+        from ..application.alerts import AlertService
         from ..application.authentication import AuthenticationService
         from ..application.auto_ingest import (
             AutoIngestService,
@@ -87,6 +88,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             engine=DecisionEngine(),
             max_upload_bytes=settings.max_upload_bytes,
             allowed_image_types=settings.allowed_image_types,
+            alerts=AlertService(uow_factory, settings),
         )
         ingest = AutoIngestService(
             uow_factory=uow_factory,
@@ -136,9 +138,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if cron_jobs:
         import asyncio
 
-        from ..application.cron import CronScheduler
+        from ..application.cron import CronScheduler, apply_persisted_states
 
         scheduler = CronScheduler(cron_jobs)
+        apply_persisted_states(scheduler, uow_factory)
         app.state.cron_scheduler = scheduler
         auto_stop = asyncio.Event()
         app.state.auto_ingest_stop = auto_stop

@@ -241,6 +241,65 @@ class UserManagementService:
             self._audit(uow, current, user, "user.password_changed", {"sessions_revoked": True})
             uow.commit()
 
+    def request_password_reset(
+        self, identifier: str, *, ttl_seconds: int = 1800
+    ) -> tuple[Any, str] | tuple[None, None]:
+        """Issue a single-use reset token for a username/email (None if unknown/inactive)."""
+        import hashlib
+        import secrets
+        from datetime import UTC, datetime, timedelta
+
+        from ..infrastructure.db.models import PasswordResetRecord
+
+        ident = identifier.strip()
+        with self.uow_factory() as uow:
+            user = (
+                uow.users.by_username(ident)
+                or uow.users.by_username(ident.casefold())
+                or uow.users.by_email(ident)
+            )
+            if user is None or not user.active:
+                return None, None
+            token = secrets.token_urlsafe(32)
+            now = datetime.now(UTC)
+            uow.password_resets.invalidate_open(user.id, now=now)
+            uow.password_resets.add(
+                PasswordResetRecord(
+                    user_id=user.id,
+                    token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                    expires_at=now + timedelta(seconds=max(ttl_seconds, 60)),
+                )
+            )
+            self._audit(uow, user, user, "user.password_reset_requested", {})
+            uow.commit()
+            return user, token
+
+    def reset_password_with_token(self, token: str, new_password: str) -> None:
+        """Consume a reset token, set the new password and revoke all sessions."""
+        import hashlib
+        from datetime import UTC, datetime
+
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        with self.uow_factory() as uow:
+            record = uow.password_resets.by_hash(token_hash)
+            now = datetime.now(UTC)
+            expires_at = record.expires_at if record else None
+            if expires_at is not None and expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if record is None or record.used_at is not None or expires_at <= now:
+                raise PolicyViolation("reset token is invalid or expired")
+            user = self._target(uow, record.user_id)
+            if verify_password(new_password, user.password_hash):
+                raise PolicyViolation("new password must differ from the current password")
+            user.password_hash = hash_password(new_password)
+            user.must_change_password = False
+            uow.password_resets.consume(record, now=now)
+            self._revoke(uow, user)
+            self._audit(
+                uow, user, user, "user.password_reset_completed", {"sessions_revoked": True}
+            )
+            uow.commit()
+
     def revoke_sessions(self, actor, user_id):
         with self.uow_factory() as uow:
             self._lock_admins(uow)

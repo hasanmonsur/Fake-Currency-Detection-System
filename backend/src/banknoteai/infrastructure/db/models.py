@@ -258,7 +258,45 @@ class LearningSample(IdMixin, Base):
     )
 
 
+class JobSettingRecord(IdMixin, TimestampMixin, Base):
+    """Persisted on/off state for a background cron job (survives restarts)."""
+
+    __tablename__ = "job_settings"
+
+    name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class AlertRuleRecord(IdMixin, TimestampMixin, Base):
+    """Email alert subscription scoped by device and/or branch (device location)."""
+
+    __tablename__ = "alert_rules"
+
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    device_id: Mapped[str | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL"), index=True
+    )
+    branch: Mapped[str | None] = mapped_column(String(128))
+    results: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    emails: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+
+
+class PasswordResetRecord(IdMixin, Base):
+    """Single-use, expiring password-reset token (only its SHA-256 is stored)."""
+
+    __tablename__ = "password_resets"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 __all__ = [
+    "AlertRuleRecord",
     "ApprovalRequest",
     "AuditChainState",
     "AuditEvent",
@@ -268,9 +306,11 @@ __all__ = [
     "DecisionRecord",
     "Device",
     "EvidenceObject",
+    "JobSettingRecord",
     "LearningSample",
     "ModelVersion",
     "OutboxMessage",
+    "PasswordResetRecord",
     "RefreshToken",
     "User",
     "new_id",

@@ -38,3 +38,6 @@ aside::-webkit-scrollbar-track{background:#102f29}
 .metric-tile{margin:0;padding:20px}
 .metric-tile strong{font-size:20px;overflow-wrap:anywhere}
 @media print{aside,header,.toolbar,.filter-row,button{display:none!important}main{margin:0;width:100%}.content{max-width:none;padding:0}.panel{break-inside:avoid}}
+@media print{.modal-overlay{position:static!important;background:none!important;padding:0!important}.modal-card{max-width:none!important;box-shadow:none!important;max-height:none!important;overflow:visible!important}.modal-head button{display:none!important}}
+.check-label{display:inline-flex;align-items:center;gap:8px;margin:8px 18px 8px 0;font-weight:500}
+.check-label input{width:auto;display:inline}

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import cv2
@@ -36,6 +37,8 @@ from .ports import (
 )
 
 UowFactory = Callable[[], UnitOfWork]
+
+logger = logging.getLogger(__name__)
 
 REVIEW_OUTCOMES = {
     "CONFIRMED_GENUINE",
@@ -71,6 +74,7 @@ class AuthenticationService:
             "image/webp",
             "image/tiff",
         ),
+        alerts: Any = None,
     ) -> None:
         self.uow_factory = uow_factory
         self.profiles = profiles
@@ -80,6 +84,7 @@ class AuthenticationService:
         self.engine = engine or DecisionEngine()
         self.max_upload_bytes = max_upload_bytes
         self.allowed_image_types = set(allowed_image_types)
+        self.alerts = alerts
 
     # ------------------------------------------------------------------
     def analyze_session(self, *, session_id: str, actor: Any) -> tuple[DecisionRecord, Decision]:
@@ -390,7 +395,18 @@ class AuthenticationService:
                 },
             )
             uow.commit()
-            return record
+            notify_args = (record.id, str(decision.result), device_id, profile_key)
+        if self.alerts is not None:
+            try:
+                self.alerts.evaluate(
+                    decision_id=notify_args[0],
+                    result=notify_args[1],
+                    device_id=notify_args[2],
+                    profile_key=notify_args[3],
+                )
+            except Exception:  # noqa: BLE001 - alerts must never fail a decision
+                logger.exception("alert evaluation failed for decision %s", notify_args[0])
+        return record
 
     # ------------------------------------------------------------------
     def get_decision(self, decision_id: str, actor: Any) -> DecisionRecord:
@@ -404,6 +420,134 @@ class AuthenticationService:
             ):
                 raise NotAuthorizedError("operators may only read their own decisions")
             return record
+
+    # ------------------------------------------------------------------
+    def build_decision_report(
+        self,
+        *,
+        actor: Any,
+        from_at: datetime | None = None,
+        to_at: datetime | None = None,
+        result: str | None = None,
+        profile_key: str | None = None,
+        device_id: str | None = None,
+        limit: int = 1000,
+    ) -> dict[str, Any]:
+        """Filtered decisions report with aggregate counts (audited)."""
+        from collections import Counter
+
+        def _aware(value: datetime) -> datetime:
+            return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+        filters = {
+            "from": from_at.isoformat() if from_at else None,
+            "to": to_at.isoformat() if to_at else None,
+            "result": result,
+            "profile_key": profile_key,
+            "device_id": device_id,
+        }
+        with self.uow_factory() as uow:
+            records = list(
+                uow.decisions.list(
+                    result=result,
+                    profile_key=profile_key,
+                    device_id=device_id,
+                    since=from_at,
+                    limit=min(max(limit, 1), 5000),
+                )
+            )
+            if to_at is not None:
+                boundary = _aware(to_at)
+                records = [
+                    r
+                    for r in records
+                    if r.created_at is not None and _aware(r.created_at) <= boundary
+                ]
+            counts_by_result = dict(Counter(r.result for r in records))
+            counts_by_profile = dict(Counter(r.profile_key for r in records))
+            counts_by_device = dict(Counter(r.device_id or "manual" for r in records))
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="report.decisions_generated",
+                resource_type="report",
+                resource_id=None,
+                payload={"total": len(records), "filters": filters},
+            )
+            uow.commit()
+            return {
+                "generated_at": _utcnow(),
+                "filters": filters,
+                "total": len(records),
+                "counts_by_result": counts_by_result,
+                "counts_by_profile": counts_by_profile,
+                "counts_by_device": counts_by_device,
+                "records": records,
+            }
+
+    # ------------------------------------------------------------------
+    def daily_denomination_counts(self, *, actor: Any, day) -> dict[str, Any]:
+        """Per-denomination note counts + face value for one UTC day (audited).
+
+        Denomination per note: OCR-detected denomination from routing
+        context when present, else the denomination of its profile key.
+        """
+        from collections import Counter
+
+        def _aware(value: datetime) -> datetime:
+            return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+        start = datetime(day.year, day.month, day.day, tzinfo=UTC)
+        end = start + timedelta(days=1)
+        with self.uow_factory() as uow:
+            records = [
+                r
+                for r in uow.decisions.list(since=start, limit=10000)
+                if r.created_at is not None and start <= _aware(r.created_at) < end
+            ]
+            counts: Counter = Counter()
+            for record in records:
+                routing = (record.context or {}).get("routing") or {}
+                denom = routing.get("detected_denomination")
+                if not isinstance(denom, int) or isinstance(denom, bool):
+                    denom = None
+                    parts = (record.profile_key or "").split(":")
+                    if len(parts) == 3:
+                        try:
+                            denom = int(parts[1])
+                        except ValueError:
+                            denom = None
+                counts[denom] += 1
+            rows = [
+                {
+                    "denomination": denom,
+                    "count": count,
+                    "value": denom * count if denom is not None else 0,
+                }
+                for denom, count in sorted(
+                    counts.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)
+                )
+            ]
+            total_value = sum(row["value"] for row in rows)
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="report.denomination_counts_generated",
+                resource_type="report",
+                resource_id=None,
+                payload={
+                    "date": day.isoformat(),
+                    "total_notes": len(records),
+                    "total_value": total_value,
+                },
+            )
+            uow.commit()
+            return {
+                "date": day.isoformat(),
+                "total_notes": len(records),
+                "total_value": total_value,
+                "rows": rows,
+            }
 
     # ------------------------------------------------------------------
     def replay_decision(self, *, decision_id: str, actor: Any) -> dict[str, Any]:

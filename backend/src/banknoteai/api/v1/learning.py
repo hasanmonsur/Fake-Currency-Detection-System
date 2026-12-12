@@ -46,10 +46,21 @@ class OcrResponse(BaseModel):
     engine: str
     serial_candidates: list[str]
     denominations: list[DenominationSuggestion] = []
+    detected_currency: str | None = None
+    detected_denomination: int | None = None
 
 
 class LearningExportRequest(BaseModel):
     profile_key: str = Field(min_length=1, max_length=64)
+
+
+class LearningSampleUpdateRequest(BaseModel):
+    profile_key: str = Field(min_length=1, max_length=64)
+    authenticity: str = Field(min_length=1, max_length=32)
+    side: str = "front"
+    physical_note_id: str = ""
+    serial: str = ""
+    note: str = ""
 
 
 def _read_bounded(file: UploadFile, settings: Settings) -> bytes:
@@ -117,6 +128,56 @@ def list_samples(
     limit: int = Query(100, ge=1, le=500),
 ):
     return [sample_summary(s) for s in learning.list_samples(profile_key=profile_key, limit=limit)]
+
+
+@router.get("/learning/samples/{sample_id}", summary="Get one teaching sample")
+def get_sample(
+    sample_id: str,
+    learning: Annotated[LearningService, Depends(learning_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
+):
+    try:
+        return sample_summary(learning.get_sample(sample_id))
+    except PolicyViolation as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/learning/samples/{sample_id}", summary="Correct a teaching sample's label/metadata")
+def update_sample(
+    sample_id: str,
+    payload: LearningSampleUpdateRequest,
+    learning: Annotated[LearningService, Depends(learning_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
+):
+    try:
+        sample = learning.update_sample(
+            actor=actor,
+            sample_id=sample_id,
+            profile_key=payload.profile_key,
+            authenticity=payload.authenticity,
+            side=payload.side,
+            physical_note_id=payload.physical_note_id,
+            serial=payload.serial,
+            note=payload.note,
+        )
+    except PolicyViolation as exc:
+        code = 404 if "not found" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return sample_summary(sample)
+
+
+@router.delete("/learning/samples/{sample_id}", status_code=204, summary="Delete a teaching sample")
+def delete_sample(
+    sample_id: str,
+    learning: Annotated[LearningService, Depends(learning_service)],
+    actor: Annotated[Any, Depends(require_permission("decision:create"))],
+):
+    try:
+        learning.delete_sample(actor=actor, sample_id=sample_id)
+    except PolicyViolation as exc:
+        code = 404 if "not found" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    return None
 
 
 @router.get("/learning/{sample_id}/image", summary="Read a learning sample image")

@@ -80,6 +80,16 @@ class Settings(BaseSettings):
     sync_batch_size: int = 50
     sync_max_attempts: int = 12
 
+    # --- email alerts + password reset mail ---------------------------
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str = "banknoteai@localhost"
+    smtp_use_tls: bool = True
+    portal_base_url: str = "http://127.0.0.1:5080"
+    password_reset_token_ttl_seconds: int = 1800
+
     # --- automatic ingestion (folder watcher -> analyze pipeline) -----
     auto_ingest_enabled: bool = False
     auto_ingest_interval_seconds: int = 60
@@ -139,6 +149,10 @@ class Settings(BaseSettings):
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host)
 
 
 @lru_cache

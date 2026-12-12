@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
 
+from ...application.alerts import smtp_sender
 from ...application.users import UserManagementService, user_view
 from ...config import Settings, get_settings
+from ...domain.errors import PolicyViolation
 from ..deps import (
     AuthService,
     auth_service,
@@ -25,6 +28,8 @@ from .schemas import (
 )
 
 router = APIRouter()
+
+logger = logging.getLogger(__name__)
 
 
 @router.post("/login", response_model=LoginResponse, summary="Operator login")
@@ -69,6 +74,59 @@ def me(user: Annotated[Any, Depends(get_current_user)]) -> UserResponse:
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=12, max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    identifier: str = Field(min_length=1, max_length=255)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=256)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+@router.post("/forgot-password", summary="Request a password reset token (generic response)")
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    service: Annotated[UserManagementService, Depends(user_management_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+):
+    user, token = service.request_password_reset(
+        payload.identifier, ttl_seconds=settings.password_reset_token_ttl_seconds
+    )
+    result: dict[str, Any] = {
+        "message": "If an account exists for that identifier, a reset link has been sent."
+    }
+    if user is not None and token:
+        if settings.smtp_configured:
+            try:
+                smtp_sender(settings)(
+                    [user.email],
+                    "BankNoteAI password reset",
+                    "A password reset was requested for your BankNoteAI account.\n\n"
+                    f"Open {settings.portal_base_url}/?reset={token} and paste the token, "
+                    f"or use Forgot password on the sign-in page with this token:\n{token}\n\n"
+                    "The token is single-use and expires shortly. If you did not request "
+                    "this, sign in and change your password immediately.\n",
+                )
+            except Exception:  # noqa: BLE001 - mail failure must not leak account existence
+                logger.exception("password reset email failed")
+        if settings.env in ("dev", "test"):
+            result["dev_reset_token"] = token
+    return result
+
+
+@router.post("/reset-password", summary="Reset password with a single-use token")
+def reset_password(
+    payload: ResetPasswordRequest,
+    service: Annotated[UserManagementService, Depends(user_management_service)],
+):
+    try:
+        service.reset_password_with_token(payload.token, payload.new_password)
+    except PolicyViolation as exc:
+        detail = str(exc) if "differ" in str(exc) else "reset token is invalid or expired"
+        raise HTTPException(status_code=400, detail=detail) from exc
+    return {"message": "Password updated. Sign in with your new password."}
 
 
 @router.post("/password", response_model=LoginResponse)

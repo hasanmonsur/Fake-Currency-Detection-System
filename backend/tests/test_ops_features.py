@@ -1,0 +1,395 @@
+"""Ops features: cron on/off persistence, email alert rules/dispatch,
+forgot-password flow, and the decisions report endpoint."""
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from test_api import bootstrap, login
+
+from banknoteai.api.main import create_app
+from banknoteai.application.alerts import AlertService
+from banknoteai.config import Settings
+from banknoteai.infrastructure.db.models import AuditEvent, DecisionRecord, JobSettingRecord
+
+
+@pytest.fixture()
+def ops_client(tmp_path):
+    watch = tmp_path / "watch"
+    watch.mkdir()
+    settings = Settings(
+        _env_file=None,
+        env="test",
+        database_url=f"sqlite:///{tmp_path / 'ops.db'}",
+        evidence_dir=tmp_path / "evidence",
+        models_dir=tmp_path / "models",
+        enable_ocr=False,
+        jwt_secret="test-secret-for-ops-features-0123456789",
+        evidence_encryption_key="test-evidence-key-for-ops-0123456789",
+        auto_ingest_enabled=True,
+        auto_ingest_interval_seconds=3600,
+        ocr_backfill_interval_seconds=3600,
+        watch_dir=watch,
+        auto_user_username="admin",
+    )
+    with TestClient(create_app(settings)) as client:
+        bootstrap(client)
+        client.headers["Authorization"] = "Bearer " + login(client)["access_token"]
+        yield client
+
+
+def _solid_png():
+    import cv2
+    import numpy as np
+
+    ok, encoded = cv2.imencode(".png", np.zeros((32, 64, 3), dtype=np.uint8))
+    assert ok
+    return encoded.tobytes()
+
+
+def test_cron_job_toggle_persists_and_requires_admin(ops_client):
+    client = ops_client
+    jobs = {j["name"]: j for j in client.get("/api/v1/system/jobs").json()}
+    assert jobs["folder-ingest"]["enabled"] is True
+
+    toggled = client.patch("/api/v1/system/jobs/folder-ingest/enabled", json={"enabled": False})
+    assert toggled.status_code == 200, toggled.text
+    assert toggled.json()["enabled"] is False
+    assert (
+        client.patch("/api/v1/system/jobs/nope/enabled", json={"enabled": True}).status_code == 404
+    )
+
+    factory = client.app.state.session_factory
+    with factory() as session:
+        row = session.scalar(
+            select(JobSettingRecord).where(JobSettingRecord.name == "folder-ingest")
+        )
+        assert row is not None and row.enabled is False
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(AuditEvent)
+                .where(AuditEvent.action == "system.job_toggled")
+            )
+            >= 1
+        )
+
+    # Operator tokens cannot toggle jobs.
+    client.post(
+        "/api/v1/users/",
+        json={
+            "username": "op1",
+            "email": "op1@example.test",
+            "password": "op-password-12345",
+            "must_change_password": False,
+            "role": "OPERATOR",
+        },
+    )
+    op_login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "op1", "password": "op-password-12345"},
+    )
+    op_token = op_login.json()["access_token"]
+    client.headers["Authorization"] = f"Bearer {op_token}"
+    assert (
+        client.patch(
+            "/api/v1/system/jobs/folder-ingest/enabled", json={"enabled": True}
+        ).status_code
+        == 403
+    )
+
+
+def test_alert_rule_crud_and_dispatch_skip_without_smtp(ops_client):
+    client = ops_client
+    created = client.post(
+        "/api/v1/system/alerts",
+        json={
+            "name": "Rescan watcher",
+            "branch": None,
+            "device_id": None,
+            "results": ["RESCAN"],
+            "emails": ["ops@example.com"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    rule_id = created.json()["id"]
+
+    listing = client.get("/api/v1/system/alerts").json()
+    assert listing["smtp_configured"] is False
+    assert [r["id"] for r in listing["rules"]] == [rule_id]
+
+    analyzed = client.post(
+        "/api/v1/decisions/analyze?profile_key=BDT:100:2023",
+        files={"file": ("note.png", _solid_png(), "image/png")},
+    )
+    assert analyzed.status_code == 201, analyzed.text
+    assert analyzed.json()["result"] == "RESCAN"
+
+    factory = client.app.state.session_factory
+    with factory() as session:
+        skipped = session.scalar(
+            select(func.count()).select_from(AuditEvent).where(AuditEvent.action == "alert.skipped")
+        )
+        assert skipped >= 1
+
+    assert (
+        client.patch(f"/api/v1/system/alerts/{rule_id}/enabled", json={"enabled": False}).json()[
+            "enabled"
+        ]
+        is False
+    )
+    assert client.delete(f"/api/v1/system/alerts/{rule_id}").status_code == 204
+    assert client.delete(f"/api/v1/system/alerts/{rule_id}").status_code == 404
+    assert (
+        client.post(
+            "/api/v1/system/alerts",
+            json={"name": "Bad", "results": ["BOGUS"], "emails": ["ops@example.com"]},
+        ).status_code
+        == 400
+    )
+
+
+def test_alert_matching_with_fake_sender(ops_client):
+    client = ops_client
+    settings = client.app.state.settings
+    factory = client.app.state.session_factory
+    sent = []
+    from banknoteai.infrastructure.db.uow import SqlUnitOfWork
+
+    service = AlertService(
+        lambda: SqlUnitOfWork(factory),
+        settings,
+        sender=lambda to, subject, body: sent.append((to, subject, body)),
+    )
+    with factory() as session:
+        from banknoteai.infrastructure.db.models import User
+
+        admin = session.scalar(select(User).where(User.username == "admin"))
+
+    # Branch-scoped rule: enrol a device in branch Motijheel.
+    device = client.post(
+        "/api/v1/devices/",
+        json={
+            "name": "Counter 1",
+            "serial_number": "ALERT-DEV-1",
+            "location": "Motijheel",
+        },
+    ).json()
+    service.create_rule(
+        actor=admin,
+        name="Motijheel suspects",
+        device_id=None,
+        branch="Motijheel",
+        results=["SUSPECT"],
+        emails=["branch@example.com"],
+    )
+    service.evaluate(
+        decision_id="d1", result="SUSPECT", device_id=device["id"], profile_key="BDT:100:2023"
+    )
+    assert len(sent) == 1 and sent[0][0] == ["branch@example.com"]
+    service.evaluate(
+        decision_id="d2", result="REVIEW", device_id=device["id"], profile_key="BDT:100:2023"
+    )
+    service.evaluate(decision_id="d3", result="SUSPECT", device_id=None, profile_key="BDT:100:2023")
+    assert len(sent) == 1  # wrong result / wrong branch (manual upload) do not match
+
+
+def test_forgot_password_flow(ops_client):
+    client = ops_client
+    created = client.post(
+        "/api/v1/users/",
+        json={
+            "username": "resetme",
+            "email": "resetme@example.test",
+            "password": "TempPass-12345",
+            "must_change_password": False,
+            "role": "OPERATOR",
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    unknown = client.post("/api/v1/auth/forgot-password", json={"identifier": "no-such-user"})
+    assert unknown.status_code == 200
+    assert "dev_reset_token" not in unknown.json()  # never leak account existence
+
+    requested = client.post(
+        "/api/v1/auth/forgot-password", json={"identifier": "resetme@example.test"}
+    )
+    assert requested.status_code == 200
+    token = requested.json()["dev_reset_token"]  # test env surfaces the token
+
+    assert (
+        client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": token, "new_password": "BrandNewPass-67890"},
+        ).status_code
+        == 200
+    )
+    relogin = client.post(
+        "/api/v1/auth/login",
+        json={"username": "resetme", "password": "BrandNewPass-67890"},
+    )
+    assert relogin.status_code == 200, relogin.text
+    assert relogin.json()["access_token"]
+    # Single-use: replaying the token fails.
+    assert (
+        client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": token, "new_password": "AnotherPass-11111"},
+        ).status_code
+        == 400
+    )
+
+
+def test_decisions_report_filters_and_counts(ops_client):
+    client = ops_client
+    admin_id = client.get("/api/v1/auth/me").json()["id"]
+    factory = client.app.state.session_factory
+    with factory() as session:
+        for result, profile in (
+            ("REVIEW", "BDT:100:2023"),
+            ("REVIEW", "BDT:500:2023"),
+            ("RESCAN", "BDT:100:2023"),
+        ):
+            session.add(
+                DecisionRecord(
+                    operator_id=admin_id,
+                    profile_key=profile,
+                    profile_version="0.1.0",
+                    result=result,
+                    evidence_score=0.5,
+                    policy_version="test/1",
+                    reasons=[],
+                    evidence=[],
+                    quality={},
+                    context={},
+                    evidence_refs=[],
+                )
+            )
+        session.commit()
+
+    report = client.get("/api/v1/decisions/reports/decisions?result=REVIEW").json()
+    assert report["total"] == 2
+    assert report["counts_by_result"] == {"REVIEW": 2}
+    assert report["counts_by_profile"] == {"BDT:100:2023": 1, "BDT:500:2023": 1}
+    assert all(item["result"] == "REVIEW" for item in report["items"])
+    assert "generated_at" in report and report["filters"]["result"] == "REVIEW"
+
+    by_profile = client.get("/api/v1/decisions/reports/decisions?profile_key=BDT:500:2023").json()
+    assert by_profile["total"] == 1
+
+    with factory() as session:
+        audited = session.scalar(
+            select(func.count())
+            .select_from(AuditEvent)
+            .where(AuditEvent.action == "report.decisions_generated")
+        )
+        assert audited >= 2
+
+
+def test_daily_denomination_counts(ops_client):
+    from datetime import UTC, datetime
+
+    client = ops_client
+    admin_id = client.get("/api/v1/auth/me").json()["id"]
+    factory = client.app.state.session_factory
+    routing500 = {"routing": {"detected_denomination": 500, "basis": "exact"}}
+    routing60 = {"routing": {"detected_denomination": 60, "basis": "exact"}}
+    with factory() as session:
+        for profile, context in (
+            ("BDT:500:2023", routing500),
+            ("BDT:500:2023", routing500),
+            ("BDT:60:2012", routing60),
+            ("BDT:100:2023", {}),  # falls back to profile denomination 100
+        ):
+            session.add(
+                DecisionRecord(
+                    operator_id=admin_id,
+                    profile_key=profile,
+                    profile_version="0.1.0",
+                    result="RESCAN",
+                    evidence_score=0.35,
+                    policy_version="test/1",
+                    reasons=[],
+                    evidence=[],
+                    quality={},
+                    context=context,
+                    evidence_refs=[],
+                )
+            )
+        session.commit()
+
+    today = datetime.now(UTC).date().isoformat()
+    body = client.get(f"/api/v1/decisions/reports/denomination-counts?date={today}").json()
+    assert body["date"] == today
+    assert body["total_notes"] == 4
+    assert body["total_value"] == 500 * 2 + 60 + 100
+    rows = {row["denomination"]: row for row in body["rows"]}
+    assert rows[500] == {"denomination": 500, "count": 2, "value": 1000}
+    assert rows[60] == {"denomination": 60, "count": 1, "value": 60}
+    assert rows[100] == {"denomination": 100, "count": 1, "value": 100}
+
+    empty = client.get("/api/v1/decisions/reports/denomination-counts?date=2000-01-01").json()
+    assert empty["total_notes"] == 0 and empty["rows"] == []
+
+
+def test_learning_sample_update_and_delete(ops_client):
+    client = ops_client
+    created = client.post(
+        "/api/v1/learning/samples",
+        data={
+            "profile_key": "BDT:100:2023",
+            "authenticity": "unknown",
+            "side": "front",
+            "physical_note_id": "T-1",
+            "serial": "",
+            "note": "Denomination 100. check",
+        },
+        files={"file": ("note.png", _solid_png(), "image/png")},
+    )
+    assert created.status_code == 201, created.text
+    sample = created.json()
+    sid, sha = sample["id"], sample["sha256"]
+
+    got = client.get(f"/api/v1/learning/samples/{sid}")
+    assert got.status_code == 200 and got.json()["authenticity"] == "unknown"
+
+    patched = client.patch(
+        f"/api/v1/learning/samples/{sid}",
+        json={
+            "profile_key": "BDT:500:2023",
+            "authenticity": "genuine",
+            "side": "back",
+            "physical_note_id": "T-1",
+            "serial": "999888",
+            "note": "Denomination 500. verified against reference",
+        },
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["authenticity"] == "genuine"
+    assert patched.json()["profile_key"] == "BDT:500:2023"
+    assert patched.json()["serial"] == "999888"
+
+    assert (
+        client.patch(
+            f"/api/v1/learning/samples/{sid}",
+            json={
+                "profile_key": "BDT:500:2023",
+                "authenticity": "bogus",
+                "side": "front",
+                "physical_note_id": "T-1",
+                "serial": "",
+                "note": "",
+            },
+        ).status_code
+        == 400
+    )
+
+    settings = client.app.state.settings
+    blob = Path(settings.evidence_dir) / sha[:2] / f"{sha}.bin"
+    assert blob.exists()
+    assert client.delete(f"/api/v1/learning/samples/{sid}").status_code == 204
+    assert client.get(f"/api/v1/learning/samples/{sid}").status_code == 404
+    assert client.delete(f"/api/v1/learning/samples/{sid}").status_code == 404
+    assert not blob.exists()  # unreferenced image blob purged with the sample

@@ -112,3 +112,35 @@ class CronScheduler:
                 await asyncio.wait_for(stop_event.wait(), timeout=1.0)
             except TimeoutError:
                 pass
+
+
+def apply_persisted_states(scheduler: CronScheduler, uow_factory: Callable[[], Any]) -> None:
+    """Restore persisted on/off states into the in-memory jobs at startup."""
+    try:
+        with uow_factory() as uow:
+            rows = {row.name: row.enabled for row in uow.job_settings.all()}
+            uow.commit()
+    except Exception:  # noqa: BLE001 - scheduling must still start if the DB is unavailable here
+        logger.exception("could not load persisted job states; using defaults")
+        return
+    for name, enabled in rows.items():
+        job = scheduler.jobs.get(name)
+        if job is not None:
+            job.enabled = enabled
+
+
+def persist_job_state(
+    uow_factory: Callable[[], Any], *, name: str, enabled: bool, actor: Any
+) -> None:
+    """Persist one job's on/off state and audit the toggle."""
+    with uow_factory() as uow:
+        uow.job_settings.set_enabled(name, enabled)
+        uow.audit.append(
+            actor=actor.username,
+            actor_role=actor.role,
+            action="system.job_toggled",
+            resource_type="cron_job",
+            resource_id=name,
+            payload={"enabled": enabled},
+        )
+        uow.commit()
