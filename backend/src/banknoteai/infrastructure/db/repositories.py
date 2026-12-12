@@ -390,6 +390,10 @@ class ApprovalRepository:
         approval.decided_at = _utcnow()
         self.session.flush()
 
+    def delete(self, approval: ApprovalRequest) -> None:
+        self.session.delete(approval)
+        self.session.flush()
+
 
 class CurrencyProfileRepository:
     def __init__(self, session: Session) -> None:

@@ -178,6 +178,7 @@ class ApprovalRequestResponse(BaseModel):
     maker_id: str
     checker_id: str | None
     comment: str | None
+    payload: dict[str, Any] = {}
     decided_at: datetime | None
     created_at: datetime
 
@@ -185,6 +186,10 @@ class ApprovalRequestResponse(BaseModel):
 class ApprovalDecideRequest(BaseModel):
     approve: bool
     comment: str | None = None
+
+
+class ApprovalUpdateRequest(BaseModel):
+    payload: dict[str, Any]
 
 
 class ModelVersionResponse(BaseModel):

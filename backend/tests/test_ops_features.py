@@ -393,3 +393,106 @@ def test_learning_sample_update_and_delete(ops_client):
     assert client.get(f"/api/v1/learning/samples/{sid}").status_code == 404
     assert client.delete(f"/api/v1/learning/samples/{sid}").status_code == 404
     assert not blob.exists()  # unreferenced image blob purged with the sample
+
+
+def _draft_profile(denomination: int, notes: str = "cert draft") -> dict:
+    return {
+        "schema_version": 1,
+        "code": "BDT",
+        "denomination": denomination,
+        "series": "2023",
+        "profile_version": "0.1.0",
+        "template_bundle": f"bdt_{denomination}_2023",
+        "canonical_size": [1167, 519],
+        "required_channels": ["RGB_FRONT"],
+        "enabled": True,
+        "notes": notes,
+        "policy": {
+            "policy_version": f"bdt-{denomination}-2023/0.1.0",
+            "pass_threshold": 0.8,
+            "review_threshold": 0.55,
+            "missing_evidence_outcome": "REVIEW",
+        },
+        "features": [
+            {
+                "id": "classifier.denomination",
+                "label": "Denomination / series classifier",
+                "kind": "CLASSIFIER",
+                "mandatory": True,
+                "weight": 1.0,
+                "params": {"min_confidence": 0.6},
+            }
+        ],
+    }
+
+
+def test_approval_view_edit_delete(ops_client):
+    client = ops_client  # admin is the maker
+    admin_headers = dict(client.headers)
+    prop = client.post("/api/v1/registry/profiles/propose", json=_draft_profile(250))
+    assert prop.status_code == 202, prop.text
+    approval_id = prop.json()["id"]
+
+    got = client.get(f"/api/v1/approvals/{approval_id}")
+    assert got.status_code == 200
+    assert got.json()["payload"]["profile"]["denomination"] == 250
+    checksum_before = got.json()["payload"]["checksum"]
+
+    # Checker account (distinct ADMIN) may view but never edit the maker's request.
+    created = client.post(
+        "/api/v1/users/",
+        json={
+            "username": "checker2",
+            "email": "checker2@example.test",
+            "password": "checker2-pass-12345",
+            "must_change_password": False,
+            "role": "ADMIN",
+        },
+    )
+    assert created.status_code == 201, created.text
+    checker_token = client.post(
+        "/api/v1/auth/login",
+        json={"username": "checker2", "password": "checker2-pass-12345"},
+    ).json()["access_token"]
+    client.headers["Authorization"] = f"Bearer {checker_token}"
+    edited = _draft_profile(250, notes="checker must not edit this")
+    assert (
+        client.patch(
+            f"/api/v1/approvals/{approval_id}", json={"payload": {"profile": edited}}
+        ).status_code
+        == 403
+    )
+    client.headers.update(admin_headers)
+
+    # Maker edit with an invalid profile is rejected; a valid edit re-checksums.
+    assert (
+        client.patch(
+            f"/api/v1/approvals/{approval_id}",
+            json={"payload": {"profile": {"code": "BDT"}}},
+        ).status_code
+        == 400
+    )
+    edited = _draft_profile(250, notes="edited by maker")
+    patched = client.patch(
+        f"/api/v1/approvals/{approval_id}", json={"payload": {"profile": edited}}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["payload"]["profile"]["notes"] == "edited by maker"
+    assert patched.json()["payload"]["checksum"] != checksum_before
+
+    # Maker withdraws (deletes) the pending request; it is gone afterwards.
+    assert client.delete(f"/api/v1/approvals/{approval_id}").status_code == 204
+    assert client.get(f"/api/v1/approvals/{approval_id}").status_code == 404
+
+    # Decided requests are immutable: propose, approve, then delete must fail.
+    prop2 = client.post("/api/v1/registry/profiles/propose", json=_draft_profile(251))
+    assert prop2.status_code == 202, prop2.text
+    approval2_id = prop2.json()["id"]
+    client.headers["Authorization"] = f"Bearer {checker_token}"
+    decided = client.post(
+        f"/api/v1/approvals/{approval2_id}/decide",
+        json={"approve": True, "comment": "cert approval"},
+    )
+    assert decided.status_code == 200 and decided.json()["status"] == "APPROVED"
+    client.headers.update(admin_headers)
+    assert client.delete(f"/api/v1/approvals/{approval2_id}").status_code == 400

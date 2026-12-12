@@ -7,6 +7,8 @@ from typing import Any
 
 from ..domain.errors import MakerCheckerError, NotAuthorizedError, PolicyViolation
 from ..infrastructure.db.models import ApprovalRequest
+from ..infrastructure.registry_provider import profile_checksum
+from ..registry.loader import profile_from_dict
 from .ports import UnitOfWork
 
 UowFactory = Callable[[], UnitOfWork]
@@ -30,6 +32,97 @@ class ApprovalService:
             raise NotAuthorizedError("insufficient role")
         with self.uow_factory() as uow:
             return uow.approvals.list(limit=limit)
+
+    # ------------------------------------------------------------------
+    def get_approval(self, *, approval_id: str, actor: Any) -> ApprovalRequest:
+        if actor.role not in ("ADMIN", "AUDITOR"):
+            raise NotAuthorizedError("insufficient role")
+        with self.uow_factory() as uow:
+            approval = uow.approvals.get(approval_id)
+            if approval is None:
+                raise PolicyViolation("approval request not found")
+            return approval
+
+    def update_pending(
+        self, *, approval_id: str, actor: Any, payload: dict[str, Any]
+    ) -> ApprovalRequest:
+        """Edit a pending request's payload — maker only, re-validated, audited.
+
+        Only registry.upsert payloads are editable (the profile is
+        re-validated and re-checksummed); the checker still decides
+        afterwards, so editing cannot bypass maker-checker separation.
+        """
+        if actor.role != "ADMIN":
+            raise NotAuthorizedError("only administrators may edit approval requests")
+        with self.uow_factory() as uow:
+            approval = uow.approvals.get(approval_id)
+            if approval is None:
+                raise PolicyViolation("approval request not found")
+            if approval.status != "PENDING":
+                raise PolicyViolation(f"approval request is already {approval.status}")
+            if approval.maker_id != actor.id:
+                raise NotAuthorizedError("only the maker may edit a pending request")
+            if approval.kind != "registry.upsert":
+                raise PolicyViolation(
+                    f"approval kind {approval.kind} cannot be edited; delete and re-propose"
+                )
+            profile = (payload or {}).get("profile")
+            if not isinstance(profile, dict):
+                raise PolicyViolation("profile object is required")
+            validated = profile_from_dict(profile)
+            if validated.key != approval.resource_id:
+                raise PolicyViolation("edited profile key must match the requested resource")
+            checksum = profile_checksum(profile)
+            approval.payload = {
+                **(approval.payload or {}),
+                "profile": profile,
+                "checksum": checksum,
+            }
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="approval.updated",
+                resource_type=approval.resource_type,
+                resource_id=approval.resource_id,
+                payload={
+                    "approval_id": approval.id,
+                    "kind": approval.kind,
+                    "profile_key": validated.key,
+                    "profile_version": validated.profile_version,
+                    "checksum": checksum,
+                },
+            )
+            uow.commit()
+            return approval
+
+    def delete_pending(self, *, approval_id: str, actor: Any) -> None:
+        """Delete a pending request (admin only, audited; decided rows are immutable)."""
+        if actor.role != "ADMIN":
+            raise NotAuthorizedError("only administrators may delete approval requests")
+        with self.uow_factory() as uow:
+            approval = uow.approvals.get(approval_id)
+            if approval is None:
+                raise PolicyViolation("approval request not found")
+            if approval.status != "PENDING":
+                raise PolicyViolation(
+                    f"approval request is already {approval.status}; decided requests are immutable"
+                )
+            snapshot = {
+                "kind": approval.kind,
+                "resource_type": approval.resource_type,
+                "resource_id": approval.resource_id,
+                "maker_id": approval.maker_id,
+            }
+            uow.approvals.delete(approval)
+            uow.audit.append(
+                actor=actor.username,
+                actor_role=actor.role,
+                action="approval.deleted",
+                resource_type=approval.resource_type,
+                resource_id=approval.resource_id,
+                payload={"approval_id": approval_id, **snapshot},
+            )
+            uow.commit()
 
     # ------------------------------------------------------------------
     def decide(

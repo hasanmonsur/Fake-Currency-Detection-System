@@ -265,7 +265,10 @@ else
         { <tr><td><strong>@ApprovalKindLabel(row["kind"]?.ToString())</strong><br /><small class="mono hint">@row["kind"]</small></td><td>@row["resource_type"]<br /><span class="mono" title="@row["resource_id"]">@Short(row["resource_id"])</span></td><td><span class="badge @BadgeClass(row["status"])" title="Status: @row["status"]">@row["status"]</span></td><td><span class="mono" title="@row["maker_id"]">@Short(row["maker_id"])</span></td><td>@if (row["checker_id"] is null) { <span>—</span> } else { <span class="mono" title="@row["checker_id"]">@Short(row["checker_id"])</span> }</td><td>@(row["comment"]?.ToString() ?? "—")</td><td>@FmtDate(row["created_at"])</td><td>
             @if (row["status"]?.ToString() == "PENDING" && Api.Can("registry:approve") && row["maker_id"]?.ToString() != Api.Id)
             { <button disabled="@busy" @onclick="() => Decide(row, true)">Approve</button> <button disabled="@(busy || string.IsNullOrWhiteSpace(approvalComment))" @onclick="() => Decide(row, false)">Reject</button> }
-            else if (row["status"]?.ToString() == "PENDING") { <span class="hint">Awaiting another administrator</span> }</td></tr> }
+            else if (row["status"]?.ToString() == "PENDING") { <span class="hint">Awaiting another administrator</span> }
+            <button class="quiet" disabled="@busy" @onclick="() => ViewApproval(row)">@L("View")</button>
+            @if (row["status"]?.ToString() == "PENDING" && row["maker_id"]?.ToString() == Api.Id && row["kind"]?.ToString() == "registry.upsert") { <button class="quiet" disabled="@busy" @onclick="() => EditApproval(row)">@L("Edit")</button> }
+            @if (row["status"]?.ToString() == "PENDING" && Api.Can("registry:approve")) { <button class="quiet danger-btn" disabled="@busy" @onclick="() => DeleteApproval(row)">@L("Delete")</button> }</td></tr> }
         </tbody></table>@if (!FilteredApprovals().Any()) { <p class="empty">No change requests@(approvalFilter.Length > 0 ? $" with status {approvalFilter}" : "") yet.</p> }</div>
     }
     else if (tab == "Profiles")
@@ -434,6 +437,37 @@ else
         <BankNoteAI.Portal.Components.Tables.RecordTable Title="@tab" Kind="@tab" Items="Rows" />
     }
 }
+@if (showApprovalEditModal)
+{
+    <div class="modal-overlay" @onclick="() => showApprovalEditModal = false">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Edit pending request")</strong><button class="quiet" @onclick="() => showApprovalEditModal = false">@L("Close")</button></div>
+            <p class="hint">@L("Only the maker can edit a pending request. The checker still decides afterwards; decided requests are immutable.")</p>
+            <label for="approval-edit-json">@L("Profile JSON")</label>
+            <textarea id="approval-edit-json" class="mono-box" rows="16" @bind="approvalEditJson" @bind:event="oninput"></textarea>
+            @if (!string.IsNullOrEmpty(approvalEditError)) { <div class="error" role="alert">@approvalEditError</div> }
+            <button class="primary" disabled="@busy" @onclick="SaveApprovalEdit">@L("Save changes")</button>
+        </div>
+    </div>
+}
+@if (showApprovalModal && approvalView is not null)
+{
+    <div class="modal-overlay" @onclick="() => showApprovalModal = false">
+        <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
+            <div class="modal-head"><strong>@L("Approval details")</strong><button class="quiet" @onclick="() => showApprovalModal = false">@L("Close")</button></div>
+            <div class="panel table-wrap"><table class="detail-table"><tbody>
+                <tr><th scope="row">@L("Change")</th><td>@ApprovalKindLabel(approvalView["kind"]?.ToString()) (@approvalView["kind"])</td></tr>
+                <tr><th scope="row">@L("Resource")</th><td>@approvalView["resource_type"]<br /><span class="mono">@approvalView["resource_id"]</span></td></tr>
+                <tr><th scope="row">@L("Status")</th><td><span class="badge @BadgeClass(approvalView["status"])" title="Status: @approvalView["status"]">@approvalView["status"]</span></td></tr>
+                <tr><th scope="row">@L("Maker")</th><td><span class="mono">@approvalView["maker_id"]</span></td></tr>
+                <tr><th scope="row">@L("Checker")</th><td><span class="mono">@(approvalView["checker_id"]?.ToString() ?? "—")</span></td></tr>
+                <tr><th scope="row">@L("Comment")</th><td>@(approvalView["comment"]?.ToString() ?? "—")</td></tr>
+                <tr><th scope="row">@L("Created")</th><td>@FmtDate(approvalView["created_at"])</td></tr>
+                <tr><th scope="row">@L("Payload")</th><td><pre class="ocr-text">@approvalView["payload"]?.ToJsonString(new JsonSerializerOptions { WriteIndented = true })</pre></td></tr>
+            </tbody></table></div>
+        </div>
+    </div>
+}
 @if (showSampleModal && sampleView is not null)
 {
     <div class="modal-overlay" @onclick="() => showSampleModal = false">
@@ -594,6 +628,9 @@ else
         ["Cancel edit"] = "সম্পাদনা বাতিল করুন",
         ["OCR details (from the reader above)"] = "OCR বিবরণ (উপরের রিডার থেকে)",
         ["Detected"] = "শনাক্ত",
+        ["Approval details"] = "অনুমোদন বিবরণ",
+        ["Edit pending request"] = "মুলতুবি অনুরোধ সম্পাদনা করুন",
+        ["Payload"] = "পেলোড",
         ["Daily counts"] = "দৈনিক গণনা",
         ["Daily denomination counts"] = "দৈনিক মূল্যমান গণনা",
         ["Currency profiles"] = "মুদ্রা প্রোফাইলসমূহ",
@@ -768,6 +805,12 @@ else
     DateTime? reportTo;
     JsonNode? reportData;
     bool showReportModal;
+    JsonNode? approvalView;
+    bool showApprovalModal;
+    string? approvalEditId;
+    string approvalEditJson = "";
+    string? approvalEditError;
+    bool showApprovalEditModal;
     DateTime dailyDate = DateTime.Today;
     JsonNode? dailyCounts;
     string devName = "", devSerial = "", devModel = "generic", devLocation = "";
@@ -831,6 +874,18 @@ else
     async Task SignOut() => await Run(async () => { StopAutoRefresh(); await StopCamera(); await Api.Logout(); data = analysis = selected = replay = analysisReplay = null; decisionImageUrl = null; sessionAnalyses.Clear(); ClearFile(); });
     async Task Switch(string value) { if (value != "Auto Analysis") StopAutoRefresh(); await StopCamera(); tab = value; selected = replay = null; await Refresh(); }
     async Task Refresh() => await Run(Load);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // JS interop is only guaranteed after first render: restore any
+        // persisted refresh-token session here (not during prerender/initial
+        // load, where the failed restore would strand the page signed-out).
+        if (firstRender && !Api.SignedIn && await Api.RestoreSessionAsync())
+        {
+            tab = Tabs.FirstOrDefault() ?? "My account";
+            await Load();
+            StateHasChanged();
+        }
+    }
     async Task Load() {
         data = null;
         await Api.RefreshIdentity();
@@ -1454,6 +1509,34 @@ else
     {
         dailyCounts = await Api.Get($"api/v1/decisions/reports/denomination-counts?date={dailyDate:yyyy-MM-dd}");
     }
+    async Task ViewApproval(JsonNode row) => await Run(async () => {
+        try { approvalView = await Api.Get($"api/v1/approvals/{Text(row["id"])}"); } catch { approvalView = row; }
+        showApprovalModal = true;
+    });
+    async Task EditApproval(JsonNode row) => await Run(async () => {
+        var detail = row;
+        try { detail = await Api.Get($"api/v1/approvals/{Text(row["id"])}"); } catch { }
+        approvalEditId = Text(detail["id"]);
+        approvalEditJson = detail["payload"]?["profile"]?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "";
+        approvalEditError = null;
+        showApprovalEditModal = true;
+    });
+    async Task SaveApprovalEdit() => await Run(async () => {
+        JsonObject profile;
+        try { profile = JsonNode.Parse(approvalEditJson) as JsonObject ?? throw new JsonException("Profile JSON must be an object."); }
+        catch (JsonException ex) { approvalEditError = $"Invalid JSON: {ex.Message}"; return; }
+        await Api.Patch($"api/v1/approvals/{approvalEditId}", new { payload = new JsonObject { ["profile"] = profile } });
+        showApprovalEditModal = false;
+        notice = "Pending request updated (audited). A different administrator must still approve it.";
+        await Load();
+    });
+    async Task DeleteApproval(JsonNode row) => await Run(async () => {
+        var confirmed = await Js.InvokeAsync<bool>("bankNoteUi.confirm", $"Delete pending {ApprovalKindLabel(row["kind"]?.ToString())} request for {row["resource_id"]}? This withdraws it permanently (audited).");
+        if (!confirmed) return;
+        await Api.Delete($"api/v1/approvals/{Text(row["id"])}");
+        notice = "Pending request deleted.";
+        await Load();
+    });
     void BuildProfileDraft()
     {
         profileJsonError = null;

@@ -45,6 +45,28 @@ window.bankNoteCamera = {
   },
 };
 
+window.bankNoteAuth = {
+  save(refresh, username) {
+    try {
+      localStorage.setItem("bnai_refresh_token", refresh);
+      localStorage.setItem("bnai_username", username || "");
+    } catch (e) {}
+  },
+  load() {
+    try {
+      const refresh = localStorage.getItem("bnai_refresh_token");
+      // Return a JSON string: string interop is the most reliable shape.
+      return refresh ? JSON.stringify({ refresh, username: localStorage.getItem("bnai_username") || "" }) : null;
+    } catch (e) { return null; }
+  },
+  clear() {
+    try {
+      localStorage.removeItem("bnai_refresh_token");
+      localStorage.removeItem("bnai_username");
+    } catch (e) {}
+  },
+};
+
 window.bankNoteUi = {
   confirm(message) {
     return confirm(message);

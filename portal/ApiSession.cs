@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.JSInterop;
 
 namespace BankNoteAI.Portal;
 
@@ -12,13 +13,19 @@ public sealed class ApiException(HttpStatusCode status, string message) : Except
     public HttpStatusCode Status { get; } = status;
 }
 
-// A circuit owns its credentials. Never persist bearer tokens to browser storage.
+// A circuit owns its access-token credentials (memory only). The rotating
+// refresh token is persisted in browser storage so a page refresh restores
+// the session via /auth/refresh; it is server-revocable, rotated on every
+// use, and cleared on logout/expiry. Trade-off: localStorage is readable by
+// page scripts, so this portal must avoid injecting untrusted HTML.
 public sealed class ApiSession : IDisposable
 {
     private readonly HttpClient http;
+    private readonly IJSRuntime js;
     private readonly SemaphoreSlim tokenLock = new(1, 1);
     private string? refreshToken;
     private DateTimeOffset expiresAt;
+    private bool restoreAttempted;
     private HashSet<string> permissions = [];
     public string? Id { get; private set; }
     public string? Username { get; private set; }
@@ -27,8 +34,12 @@ public sealed class ApiSession : IDisposable
     public bool SignedIn => Username is not null;
     public bool Can(string permission) => SignedIn && permissions.Contains(permission);
 
-    public ApiSession(IConfiguration config) => http = new HttpClient {
-        BaseAddress = new Uri(config["ApiBaseUrl"] ?? "http://127.0.0.1:8000/") };
+    public ApiSession(IConfiguration config, IJSRuntime js)
+    {
+        this.js = js;
+        http = new HttpClient {
+            BaseAddress = new Uri(config["ApiBaseUrl"] ?? "http://127.0.0.1:8000/") };
+    }
 
     private static string ErrorMessage(JsonNode? json, HttpStatusCode status)
     {
@@ -58,32 +69,74 @@ public sealed class ApiSession : IDisposable
         permissions = user["permissions"]?.AsArray().Select(p => p!.GetValue<string>()).ToHashSet() ?? [];
     }
 
-    private void Tokens(JsonNode json)
+    private async Task TokensAsync(JsonNode json)
     {
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", json["access_token"]!.GetValue<string>());
         refreshToken = json["refresh_token"]!.GetValue<string>();
         expiresAt = DateTimeOffset.UtcNow.AddSeconds(json["expires_in"]!.GetValue<int>());
         Identity(json["user"]!);
+        await PersistRefreshAsync();
+    }
+
+    private async Task PersistRefreshAsync()
+    {
+        try { await js.InvokeVoidAsync("bankNoteAuth.save", refreshToken, Username); }
+        catch { /* prerender/no-JS: persistence is best-effort */ }
+    }
+
+    private async Task ClearStoredAsync()
+    {
+        try { await js.InvokeVoidAsync("bankNoteAuth.clear"); }
+        catch { /* best-effort */ }
+    }
+
+    /// <returns>True when a definitive answer was reached (token absent or
+    /// refresh attempted); false when JS is unavailable (prerender / script
+    /// not yet loaded) so a later call may retry.</returns>
+    private async Task<bool> RestoreFromStorageAsync()
+    {
+        string? storedJson;
+        try { storedJson = await js.InvokeAsync<string?>("bankNoteAuth.load"); }
+        catch { return false; }
+        if (string.IsNullOrWhiteSpace(storedJson)) return true;
+        var storedRefresh = JsonNode.Parse(storedJson)?["refresh"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(storedRefresh)) return true;
+        try
+        {
+            refreshToken = storedRefresh;
+            using var response = await http.PostAsJsonAsync("api/v1/auth/refresh", new { refresh_token = refreshToken });
+            await TokensAsync(await Read(response));
+        }
+        catch
+        {
+            Clear();
+            await ClearStoredAsync();
+        }
+        return true;
     }
 
     private async Task EnsureFresh()
     {
-        if (!SignedIn || expiresAt > DateTimeOffset.UtcNow.AddSeconds(30)) return;
+        if (SignedIn && expiresAt > DateTimeOffset.UtcNow.AddSeconds(30)) return;
         await tokenLock.WaitAsync();
         try
         {
-            if (expiresAt > DateTimeOffset.UtcNow.AddSeconds(30)) return;
+            if (!SignedIn && !restoreAttempted)
+            {
+                restoreAttempted = await RestoreFromStorageAsync();
+            }
+            if (!SignedIn || expiresAt > DateTimeOffset.UtcNow.AddSeconds(30)) return;
             using var response = await http.PostAsJsonAsync("api/v1/auth/refresh", new { refresh_token = refreshToken });
-            Tokens(await Read(response));
+            await TokensAsync(await Read(response));
         }
-        catch { Clear(); throw; }
+        catch { Clear(); await ClearStoredAsync(); throw; }
         finally { tokenLock.Release(); }
     }
 
     public async Task Login(string username, string password)
     {
         using var response = await http.PostAsJsonAsync("api/v1/auth/login", new { username, password });
-        Tokens(await Read(response));
+        await TokensAsync(await Read(response));
     }
 
     public async Task RefreshIdentity()
@@ -137,7 +190,7 @@ public sealed class ApiSession : IDisposable
 
     public async Task ChangePassword(string currentPassword, string newPassword)
     {
-        Tokens(await Post("api/v1/auth/password", new { current_password = currentPassword, new_password = newPassword }));
+        await TokensAsync(await Post("api/v1/auth/password", new { current_password = currentPassword, new_password = newPassword }));
     }
 
     public async Task<JsonNode> RegisterModel(Stream manifestStream, string manifestName, Stream artifactStream, string artifactName, string signature)
@@ -213,15 +266,32 @@ public sealed class ApiSession : IDisposable
 
     public void Clear()
     {
+        // Memory only: storage is wiped explicitly on logout and on definitive
+        // refresh rejection — a transient 401 during startup must not destroy
+        // the stored refresh token before restore gets its chance to run.
         Id = Username = Role = refreshToken = null;
         permissions.Clear(); MustChangePassword = false;
         http.DefaultRequestHeaders.Authorization = null;
     }
 
+    /// <summary>Restore a persisted session after first render (JS ready).</summary>
+    public async Task<bool> RestoreSessionAsync()
+    {
+        if (SignedIn) return true;
+        await tokenLock.WaitAsync();
+        try
+        {
+            if (!SignedIn && !restoreAttempted)
+                restoreAttempted = await RestoreFromStorageAsync();
+            return SignedIn;
+        }
+        finally { tokenLock.Release(); }
+    }
+
     public async Task Logout()
     {
         try { if (refreshToken is not null) using (await http.PostAsJsonAsync("api/v1/auth/logout", new { refresh_token = refreshToken })) { } }
-        finally { Clear(); }
+        finally { Clear(); await ClearStoredAsync(); }
     }
     public void Dispose() { http.Dispose(); tokenLock.Dispose(); }
 }
