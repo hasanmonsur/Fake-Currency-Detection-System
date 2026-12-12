@@ -213,9 +213,10 @@ else
         </div>
         <p class="hint">@L("Total"): @Rows.Count()
         @foreach (var result in new[] { "PASS", "SUSPECT", "REVIEW", "RESCAN", "UNSUPPORTED", "DEVICE_ERROR" })
-        { <span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result): @CountVerdict(result)</span> }</p></div>
-        <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Verdict")</th><th>@L("Profile")</th><th>@L("Score")</th><th>@L("Created")</th></tr></thead><tbody>
-        @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">@L("View")</button></td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
+        { <span class="badge st-@result.ToLowerInvariant()" title="@result">@VerdictLabel(result): @CountVerdict(result)</span> }</p>
+        <p class="hint"><strong>@L("In simple words:")</strong> @FriendlySummary()</p></div>
+        <div class="panel table-wrap"><table><thead><tr><th>@L("Decision")</th><th>@L("Verdict")</th><th>@L("Status")</th><th>@L("Next step")</th><th>@L("Profile")</th><th>@L("Score")</th><th>@L("Created")</th></tr></thead><tbody>
+        @foreach (var row in Rows) { <tr class="@(selected?["id"]?.ToString() == row["id"]?.ToString() ? "row-selected" : "")"><td><span class="mono">@Short(row["id"])</span> <button class="quiet" @onclick="() => Inspect(row)">@L("View")</button></td><td><span class="badge @BadgeClass(row["result"])" title="System result: @row["result"]">@VerdictLabel(row["result"]?.ToString())</span></td><td><strong>@FriendlyStatus(row["result"]?.ToString()).Status</strong></td><td>@FriendlyStatus(row["result"]?.ToString()).Action</td><td>@row["profile_key"]</td><td>@Percent(row["evidence_score"])</td><td>@FmtDate(row["created_at"])</td></tr> }
         </tbody></table>@if (!Rows.Any()) { <p class="empty">No automatic analyses for this device yet. Drop note images into the watch folder or wait for the next scan.</p> }</div>
     }
     else if (tab == "Decisions")
@@ -590,6 +591,7 @@ else
     <div class="modal-overlay" @onclick="CloseDecisionModal">
         <div class="modal-card modal-card-wide" @onclick:stopPropagation="true">
             <div class="modal-head"><strong>@L("Decision details")</strong><button class="quiet" @onclick="CloseDecisionModal">@L("Close")</button></div>
+            <div class="banner @NextAction(selected).Css" role="status"><strong>@FriendlyStatus(selected["result"]?.ToString()).Status.</strong> @FriendlyStatus(selected["result"]?.ToString()).Action</div>
             <BankNoteAI.Portal.Components.Tables.DecisionDetails Record="selected" Lang="@lang" ImageUrl="@decisionImageUrl" />
             <div class="panel"><h2>@L("Decision replay")</h2><p>Recomputes this decision from its persisted evidence and context. The stored decision is never rewritten; a mismatch indicates profile/policy drift or tampering.</p>
             <button disabled="@busy" @onclick="Replay">@L("Replay decision")</button>
@@ -816,6 +818,9 @@ else
         ["Auto-refresh"] = "স্বয়ংক্রিয় রিফ্রেশ",
         ["Every 15 seconds"] = "প্রতি 15 সেকেন্ডে",
         ["Total"] = "মোট",
+        ["In simple words:"] = "সহজ কথায়:",
+        ["Status"] = "অবস্থা",
+        ["Next step"] = "পরবর্তী করণীয়",
         ["Reset"] = "রিসেট",
         ["Clear all analysis data & retake"] = "সব বিশ্লেষণ ডেটা মুছে আবার নিন",
         ["Clear ALL analysis decisions and teaching samples, then re-analyze the watch folder? This cannot be undone. Audit history is kept."] = "সব বিশ্লেষণ সিদ্ধান্ত ও শিক্ষণ নমুনা মুছে ওয়াচ ফোল্ডার আবার বিশ্লেষণ করবেন? এটি পূর্বাবস্থায় ফেরানো যাবে না। অডিট ইতিহাস সংরক্ষিত থাকবে।",
@@ -1441,6 +1446,28 @@ else
             _ => ("banner-info", "Result recorded.", "See the evidence breakdown below.")
         };
     }
+    (string Status, string Action) FriendlyStatus(string? result) => (result, lang) switch
+    {
+        ("PASS", "bn") => ("সব পরীক্ষায় পাস — নোটটি বৈধ মনে হচ্ছে", "কিছু করতে হবে না। ফলাফল স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়েছে।"),
+        ("SUSPECT", "bn") => ("সন্দেহজনক — জাল নোট হতে পারে", "নোটটি নিরাপদে রাখুন এবং সুপারভাইজারকে দেখান। এই নোটের বিপরীতে টাকা বা খুচরা দেবেন না।"),
+        ("REVIEW", "bn") => ("মানুষের পরীক্ষা প্রয়োজন", "সুপারভাইজার বা রিভিউয়ারকে Decisions থেকে এই নোটটি পরীক্ষা করতে বলুন।"),
+        ("RESCAN", "bn") => ("ছবিটি যথেষ্ট পরিষ্কার নয়", "আবার ছবি তুলুন: নোটটি সমতল করে রাখুন, ভালো আলো ব্যবহার করুন এবং পুরো নোট ফ্রেমে রাখুন।"),
+        ("UNSUPPORTED", "bn") => ("এই ধরনের নোট সিস্টেমে সমর্থিত নয়", "এই নোটটি ম্যানুয়াল পরীক্ষার জন্য পাঠান — এর ডিজাইন এখনো সিস্টেমে নেই।"),
+        ("DEVICE_ERROR", "bn") => ("ডিভাইসে সমস্যা হয়েছে", "ডিভাইসের সংযোগ পরীক্ষা করে আবার স্ক্যান করুন।"),
+        _ => result switch
+        {
+            "PASS" => ("Passed all checks — looks genuine", "Nothing to do. The result was saved automatically."),
+            "SUSPECT" => ("Suspect — may be a counterfeit note", "Keep the note safe and show your supervisor. Do not give money or change for this note."),
+            "REVIEW" => ("A human needs to check this note", "Ask a supervisor or reviewer to check this note from the Decisions page."),
+            "RESCAN" => ("Photo is not clear enough", "Take the photo again: note flat, good light, the whole note inside the frame."),
+            "UNSUPPORTED" => ("This note type is not supported yet", "Send this note for manual checking — its design is not in the system yet."),
+            "DEVICE_ERROR" => ("Device problem", "Check the device connection, then scan again."),
+            _ => ("Result recorded", "Open View for the full details.")
+        }
+    };
+    string FriendlySummary() => lang == "bn"
+        ? $"মোট {Rows.Count()}টি নোট স্বয়ংক্রিয়ভাবে পরীক্ষা করা হয়েছে — বৈধ {CountVerdict("PASS")}টি · সন্দেহজনক {CountVerdict("SUSPECT")}টি (সাবধানে রাখুন) · পর্যালোচনা প্রয়োজন {CountVerdict("REVIEW")}টি · আবার ছবি তুলতে হবে {CountVerdict("RESCAN")}টি"
+        : $"Checked {Rows.Count()} notes automatically — {CountVerdict("PASS")} passed · {CountVerdict("SUSPECT")} suspect (keep safe) · {CountVerdict("REVIEW")} need a human check · {CountVerdict("RESCAN")} need a clearer photo";
     async Task ChooseAuthFiles(InputFileChangeEventArgs e)
     {
         authError = null;
